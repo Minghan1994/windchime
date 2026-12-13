@@ -259,9 +259,9 @@ function drawPaint(S){
   if (imgs.every(im => im.complete && im.naturalWidth)){
     const star = set.names.indexOf(set.star), rest = imgs.filter((_, i) => i !== star).sort(() => Math.random() - .5);
     g.globalAlpha = .94;
-    // star first; texture x = w/2 faces the camera, so `front` pins it to the middle of the glass
-    const x0 = set.front ? w / 2 : rnd(0, w), R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
-    put(x0, set.front ? h * .64 : ys(set.starSize), set.starSize, rnd(-.08, .08), imgs[star]);
+    // star first, large, in the middle of the side facing the camera (texture x = w/2)
+    const x0 = w / 2, R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
+    put(x0, h * .64, set.starSize, rnd(-.08, .08), imgs[star]);
     rest.forEach((img, i, _, sc = rnd(.72, 1.05)) => put((x0 + R + (i + .5 + rnd(-.1, .1)) * gap) % w, ys(sc), sc, rnd(-.15, .15), img));
     g.globalAlpha = 1;
   }
@@ -272,10 +272,10 @@ function drawPaint(S){
 
 /* ================= 季節圖案（使用者提供的圖，art/<season>/<name>.webp） ================= */
 const ART = {
-  spring: { icon: 'flower', star: 'flower', starSize: 1.4, names: ['branch', 'flower', 'petals', 'lantern', 'bird', 'wind', 'dango', 'pond'] },
-  summer: { icon: 'goldfish', star: 'goldfish', starSize: 1.85, front: true, names: ['goldfish', 'calico', 'purple', 'blue', 'watermelon', 'fan', 'hibiscus', 'sunflower'] },
-  autumn: { icon: 'maple', star: 'maple', starSize: 1.4, names: ['maple', 'ginkgo', 'acorn', 'persimmon', 'berries', 'leaves', 'mushrooms', 'orangemaple'] },
-  winter: { icon: 'snowflake', star: 'snowman', starSize: 1.6, names: ['snowman', 'snowflake', 'mittens', 'tree', 'house', 'holly', 'mountains', 'branch'] }
+  spring: { icon: 'flower', star: 'flower', starSize: 1.85, names: ['branch', 'flower', 'petals', 'lantern', 'bird', 'wind', 'dango', 'pond'] },
+  summer: { icon: 'goldfish', star: 'goldfish', starSize: 1.85, names: ['goldfish', 'calico', 'purple', 'blue', 'watermelon', 'fan', 'hibiscus', 'sunflower'] },
+  autumn: { icon: 'maple', star: 'maple', starSize: 1.85, names: ['maple', 'ginkgo', 'acorn', 'persimmon', 'berries', 'leaves', 'mushrooms', 'orangemaple'] },
+  winter: { icon: 'snowflake', star: 'snowman', starSize: 1.85, names: ['snowman', 'snowflake', 'mittens', 'tree', 'house', 'holly', 'mountains', 'branch'] }
 };
 const ART_IMG = {};
 const artLoaded = Promise.all(Object.entries(ART).flatMap(([k, a]) => a.names.map(n => {
