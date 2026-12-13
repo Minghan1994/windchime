@@ -254,10 +254,9 @@ function drawPaint(S){
     g.beginPath(); g.ellipse(x, y, rnd(20, 70), rnd(6, 18), 0, 0, 7); g.fill();
   }
   // motif placed around the dome, x wraps across the seam
-  // the dome's UVs mirror the texture when seen from outside, so images are drawn flipped to read the right way round
   const put = (x, y, sc, rot, img) => {
     const k = 100 * sc / Math.max(img.naturalWidth, img.naturalHeight), iw = img.naturalWidth * k, ih = img.naturalHeight * k;
-    for (const dx of [0, -w, w]){ g.save(); g.translate(x + dx, y); g.rotate(rot); g.scale(-1, 1); g.drawImage(img, -iw / 2, -ih / 2, iw, ih); g.restore(); }
+    for (const dx of [0, -w, w]){ g.save(); g.translate(x + dx, y); g.rotate(rot); g.drawImage(img, -iw / 2, -ih / 2, iw, ih); g.restore(); }
   };
   // random height for a motif of scale sc: stays below the tinted top and above the rim
   const ys = sc => h * rnd(.42 + .1 * sc, .9 - .1 * sc);
@@ -267,8 +266,8 @@ function drawPaint(S){
     const star = set.names.indexOf(set.star), rest = imgs.filter((_, i) => i !== star);
     for (let i = rest.length - 1; i > 0; i--){ const j = Math.floor(rand() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     g.globalAlpha = .94;
-    // star first, large, in the middle of the side facing the camera (texture x = w/2)
-    const x0 = w / 2, R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
+    // star first, large, in the middle of the side facing the camera (texture x = 0)
+    const x0 = 0, R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
     put(x0, h * .64, set.starSize, rnd(-.08, .08), imgs[star]);
     rest.forEach((img, i, _, sc = rnd(.72, 1.05)) => put((x0 + R + (i + .5 + rnd(-.1, .1)) * gap) % w, ys(sc), sc, rnd(-.15, .15), img));
     g.globalAlpha = 1;
@@ -390,11 +389,12 @@ const paint = new THREE.Mesh(domeGeo, new THREE.MeshStandardMaterial({
   map: paintTex, transparent: true, roughness: .12, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.1
 }));
 paint.position.y = -LT; paint.scale.setScalar(1.004); paint.renderOrder = 2; domeG.add(paint);
-// motifs on the far side are seen through the glass: draw them fainter so the near side reads clearly
-paint.material.side = THREE.FrontSide;
-const paintBack = new THREE.Mesh(domeGeo, paint.material.clone());
-paintBack.material.side = THREE.BackSide; paintBack.material.opacity = .4;
-paintBack.position.y = -LT; paintBack.scale.setScalar(1.004); paintBack.renderOrder = 1; domeG.add(paintBack);
+// The profile runs top to bottom, so the lathe's front faces point inward: BackSide is the near (outer) surface.
+// Motifs on the far side are seen through the glass, so they are drawn fainter.
+paint.material.side = THREE.BackSide;
+const paintFar = new THREE.Mesh(domeGeo, paint.material.clone());
+paintFar.material.side = THREE.FrontSide; paintFar.material.opacity = .4;
+paintFar.position.y = -LT; paintFar.scale.setScalar(1.004); paintFar.renderOrder = 1; domeG.add(paintFar);
 const knot = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), strMat);
 knot.position.y = -LT + .02; domeG.add(knot);
 
@@ -403,7 +403,7 @@ innerG.add(cord(LC + LP, .013));
 const clapper = new THREE.Mesh(new THREE.CylinderGeometry(CLAP, CLAP, .42, 20, 1, true), new THREE.MeshPhysicalMaterial({
   color: 0xd9f2ee, roughness: .12, transparent: false, side: THREE.DoubleSide, envMapIntensity: 1.6, clearcoat: 1
 }));
-clapper.position.y = -LC; innerG.add(clapper);
+clapper.position.y = -LC + .19; innerG.add(clapper);   // hangs inside, its lower end level with the rim
 const tip = new THREE.Object3D(); tip.position.y = -(LC + LP); innerG.add(tip);
 
 const paperGeo = new THREE.PlaneGeometry(PAPER_W, PAPER_L, 1, SEG);
