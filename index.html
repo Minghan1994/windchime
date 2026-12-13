@@ -123,6 +123,39 @@ const skyMat = new THREE.ShaderMaterial({
       float sw=uWind*.012*sin(uSway+fi*2.+az*6.)*fi;
       float cx=az*cf+fi*17.3+sw*cf*.25;
       float kind=uForest.x;
+      if(kind>2.5 && fi>1.5){
+        // winter foreground: a snow bank with a dense stand of pines, drawn tree by tree.
+        // each pine is a narrow spire of branch tiers that flare out and step in, with ragged
+        // needle ends and snow lying on top of each tier
+        float gnd=base-.02+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3)
+                 +rise*(az<0.? uLayout.x : uLayout.y)*smoothstep(.12,.75,abs(az));
+        float pc=i==2? 24. : 14.;                       // pines per radian
+        float px=az*pc+fi*31.7+sw*pc*.25, y=(el-gnd)*pc; // across, and height above the bank, in cells
+        float pm=0., ps=0., pd=0.;
+        for(int k=-2;k<=2;k++){
+          float ci=floor(px)+float(k);
+          float cxp=ci+.5+(hash(vec2(ci,fi+40.))-.5)*.9;
+          float tall=1.8+2.6*hash(vec2(ci,fi+41.));
+          float u=(tall-y)/tall;                         // 0 at the tip, 1 at the foot
+          if(u<0. || u>1.3) continue;
+          float tf=fract(u*(5.+3.*hash(vec2(ci,fi+42.)))+hash(vec2(ci,fi+43.)));
+          float hw=tall*.3*min(u,1.)*(.55+.45*tf);
+          hw*=.8+.4*noise(vec2(y*9., ci*3.+tf*4.));
+          float dx=abs(px-cxp), e=i==2? .05 : .09;
+          float mk=smoothstep(hw+e, hw-e, dx);
+          if(mk>pm){ pm=mk; pd=dx/max(hw,.01);
+            ps=smoothstep(.22,0.,tf)*smoothstep(.5,.72,noise(vec2(px*9.,y*7.)))*(.4+.6*pd)*(1.-.5*u)+smoothstep(.08,0.,u)*.8; }
+        }
+        float tx=fbm(vec2(px*3., y*3.));
+        vec3 pine=uTree[i]*(.7+.6*tx)*(.75+.35*pd);
+        vec3 snow=vec3(.88,.91,.96)*(.8+.2*tx);
+        pine=mix(pine, snow*.9, clamp(ps,0.,1.)*uSnow);
+        vec3 bank=snow*(.85+.15*fbm(vec2(az*20.,el*60.)))*(1.-.05*fi);
+        col=mix(col, pine, pm);
+        col=mix(col, bank, smoothstep(gnd+.004, gnd-.004, el));
+        if(i==2) col=mix(col, vec3(.80,.83,.88), .22*max(pm, smoothstep(gnd+.004, gnd-.004, el)));
+        continue;
+      }
       float h=base+amp*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)*1.4
              +(i==0? uLayout.z*(.35+.9*noise(vec2(az*1.3+4.,7.))) : 0.)   // a mountain behind the woods
              +uForest.w*(.4+fi*.3)                                  // taller or lower trees overall
@@ -412,10 +445,13 @@ lip.position.set(0, .11, 0); scene.add(lip);
 const eave = new THREE.Mesh(new THREE.BoxGeometry(60, .5, 7), new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: .9, envMapIntensity: .2 }));
 eave.position.set(0, 2.6, -4.2); eave.rotation.x = .22; scene.add(eave);
 const brass = new THREE.MeshStandardMaterial({ color: 0xb08a48, roughness: .35, metalness: 1 });
-const hook = new THREE.Mesh(new THREE.TorusGeometry(.11, .028, 10, 24, Math.PI * 1.5), brass);
-hook.position.set(0, -.1, 0); hook.rotation.z = Math.PI * .75; scene.add(hook);
-const hookStem = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .12, 8), brass);
-hookStem.position.set(0, .03, 0); scene.add(hookStem);
+// mount: a round brass plate screwed under the beam, a short stem, and an eye the cord loops through
+const plate = new THREE.Mesh(new THREE.CylinderGeometry(.2, .22, .05, 24), brass);
+plate.position.set(0, -.025, 0); scene.add(plate);
+const hookStem = new THREE.Mesh(new THREE.CylinderGeometry(.03, .03, .1, 8), brass);
+hookStem.position.set(0, -.09, 0); scene.add(hookStem);
+const hook = new THREE.Mesh(new THREE.TorusGeometry(.09, .026, 10, 28), brass);
+hook.position.set(0, -.23, 0); scene.add(hook);
 
 /* ================= 風鈴 ================= */
 const LT = 1.3;      // 掛鉤到玻璃頂
@@ -432,8 +468,10 @@ function cord(len, r = .016){
   m.position.y = -len / 2; return m;
 }
 
-const domeG = new THREE.Group(); domeG.position.y = -.2; scene.add(domeG);
+const domeG = new THREE.Group(); domeG.position.y = -.32; scene.add(domeG);
 domeG.add(cord(LT));
+const cordLoop = new THREE.Mesh(new THREE.TorusGeometry(.05, .016, 6, 16), strMat);   // the cord's loop through the eye
+cordLoop.rotation.y = Math.PI / 2; cordLoop.position.y = .04; domeG.add(cordLoop);
 const pivot = new THREE.Object3D(); pivot.position.y = -LT; domeG.add(pivot);
 
 // 江戶風鈴的輪廓：圓球、下方收口
