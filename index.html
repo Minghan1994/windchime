@@ -127,8 +127,10 @@ const skyMat = new THREE.ShaderMaterial({
         // winter foreground: a snow bank with a dense stand of pines, drawn tree by tree.
         // each pine is a narrow spire of branch tiers that flare out and step in, with ragged
         // needle ends and snow lying on top of each tier
-        float gnd=base-.02+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3)
-                 +rise*(az<0.? uLayout.x : uLayout.y)*smoothstep(.12,.75,abs(az));
+        // measured on the picture plane, not the sky sphere, so the bank runs level across the
+        // window instead of bending like a fisheye lens
+        float el=atan(d.y/max(-d.z,.05));
+        float gnd=base-.02+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
         float pc=i==2? 24. : 14.;                       // pines per radian
         float px=az*pc+fi*31.7+sw*pc*.25, y=(el-gnd)*pc; // across, and height above the bank, in cells
         float pm=0., ps=0., pd=0.;
@@ -439,7 +441,7 @@ artLoaded.then(() => drawPaint(S));      // first paint may run before the PNGs 
 woodTex.repeat.set(3, 1);
 // a faint warm bounce on the wood, so the underside of the beam is not solid black
 const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: .78, metalness: 0, envMapIntensity: .12,
-  emissive: 0xffd2a0, emissiveMap: woodTex, emissiveIntensity: .22 });
+  emissive: 0xffd2a0, emissiveMap: woodTex, emissiveIntensity: .4 });
 const beam = new THREE.Mesh(new THREE.BoxGeometry(60, 2.4, 1.6), woodMat);
 beam.position.set(0, 1.2, 0); scene.add(beam);
 const lip = new THREE.Mesh(new THREE.BoxGeometry(60, .22, 2.3), woodMat);     // 窗緣下緣的細木條
