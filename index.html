@@ -560,9 +560,9 @@ function initAudio(){
   cicadaBus = ac.createGain(); cicadaBus.gain.value = S.cicadas ? .35 : 0; cicadaBus.connect(comp);
   // a near and a farther aburazemi (sizzle) and a minminzemi (tonal, rhythmic)
   const voices = [
-    Object.assign(cicadaVoice(clickTrain(3, 470, .25, 4700, .0004, .6), -.5, 'abura'), { lvl: 1 }),
-    Object.assign(cicadaVoice(clickTrain(3.3, 520, .3, 5300, .0003, .8), .6, 'abura'), { lvl: .45 }),
-    cicadaVoice(clickTrain(2.5, 230, .04, 3900, .0018, .1), .15, 'minmin')
+    Object.assign(cicadaVoice(clickTrain(11, 470, .12, 4700, .0004, .6), -.5, 'abura'), { lvl: 1 }),
+    Object.assign(cicadaVoice(clickTrain(13, 520, .12, 5300, .0003, .8), .6, 'abura'), { lvl: .45 }),
+    cicadaVoice(clickTrain(7, 230, .04, 3900, .0018, .1), .15, 'minmin')
   ];
   voices.forEach((v, i) => setTimeout(cicadaSing, rnd(0, 3000), v, i));
   for (let i = 0; i < 4; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8), i);
@@ -599,8 +599,13 @@ function cricket(f, pan, idx){
 function clickTrain(secs, rate, jit, f, tau, noise){
   const sr = ac.sampleRate, len = Math.round(secs * sr), buf = ac.createBuffer(1, len, sr), d = buf.getChannelData(0);
   const L = Math.round(tau * 6 * sr);
-  for (let t = 0; t < secs; t += (1 + rnd(-jit, jit)) / rate){
-    const i0 = Math.round(t * sr), a = rnd(.5, 1), ff = f * rnd(.97, 1.03), ph = rnd(0, 6.3);
+  // The buffer loops, so any per-click pattern would repeat every few seconds and sound like the song
+  // restarting. Keep clicks even and let rate and level drift slowly and smoothly instead.
+  const p1 = rnd(0, 6.3), p2 = rnd(0, 6.3), w = 6.2832 / secs;
+  for (let t = 0; t < secs; ){
+    const drift = Math.sin(w * 3 * t + p1) * .6 + Math.sin(w * 7 * t + p2) * .4;
+    const i0 = Math.round(t * sr), a = (.85 + .15 * drift) * rnd(.93, 1), ff = f * (1 + .015 * drift) * rnd(.99, 1.01), ph = rnd(0, 6.3);
+    t += (1 + rnd(-jit, jit)) / (rate * (1 + .06 * drift));
     for (let n = 0; n < L; n++){
       const e = Math.exp(-n / (tau * sr));
       d[(i0 + n) % len] += a * e * (Math.sin(ph + 6.2832 * ff * n / sr) + .35 * Math.sin(6.2832 * ff * 1.52 * n / sr) + noise * (Math.random() * 2 - 1));
