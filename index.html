@@ -437,7 +437,9 @@ artLoaded.then(() => drawPaint(S));      // first paint may run before the PNGs 
 
 /* ================= 窗框 ================= */
 woodTex.repeat.set(3, 1);
-const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: .78, metalness: 0, envMapIntensity: .12 });
+// a faint warm bounce on the wood, so the underside of the beam is not solid black
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: .78, metalness: 0, envMapIntensity: .12,
+  emissive: 0xffd2a0, emissiveMap: woodTex, emissiveIntensity: .22 });
 const beam = new THREE.Mesh(new THREE.BoxGeometry(60, 2.4, 1.6), woodMat);
 beam.position.set(0, 1.2, 0); scene.add(beam);
 const lip = new THREE.Mesh(new THREE.BoxGeometry(60, .22, 2.3), woodMat);     // 窗緣下緣的細木條
