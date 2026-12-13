@@ -17,7 +17,8 @@
   #mode{position:fixed;top:calc(env(safe-area-inset-top) + 14px);right:14px;z-index:2;display:flex;padding:3px;gap:2px;
     border-radius:999px;background:rgba(20,18,14,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
     font:13px/1 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;letter-spacing:.06em}
-  #mode button{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;color:rgba(255,255,255,.75)}
+  #mode button{all:unset;cursor:pointer;display:grid;place-items:center;width:38px;height:32px;border-radius:999px;color:rgba(255,255,255,.75)}
+  #mode svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #mode button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1a1712}
   #mode button:focus-visible{outline:2px solid #fff}
   #meter{position:fixed;top:calc(env(safe-area-inset-top) + 56px);right:22px;width:90px;height:3px;border-radius:2px;
@@ -27,8 +28,8 @@
 </style>
 </head>
 <body>
-<div id="hint">輕觸畫面開始</div>
-<div id="mode" role="group" aria-label="Mode"><button data-m="auto" aria-pressed="true">Auto</button><button data-m="manual" aria-pressed="false">Manual</button></div>
+<div id="hint">Tap to begin</div>
+<div id="mode" role="group" aria-label="Mode"><button data-m="auto" aria-pressed="true" aria-label="Auto: gentle breeze" title="Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg></button><button data-m="manual" aria-pressed="false" aria-label="Manual: blow into the mic" title="Manual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></button></div>
 <div id="meter" aria-hidden="true"><i></i></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -62,6 +63,17 @@ const skyMat = new THREE.ShaderMaterial({
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+vec2(11.3,7.1); a*=.5; } return s; }
+  // Rounded tree crowns: one dome per cell, overlapping neighbours, height in cell units
+  float crowns(float x, float seed){
+    float c=floor(x), h=0.;
+    for(int k=-1;k<=1;k++){
+      float ci=c+float(k);
+      float cx=ci+.5+(hash(vec2(ci,seed+7.))-.5)*.7, r=.6+.55*hash(vec2(ci,seed));
+      float q=(x-cx)/r;
+      if(q*q<1.) h=max(h, sqrt(1.-q*q)*r*(.75+.5*hash(vec2(ci,seed+3.))));
+    }
+    return h;
+  }
   void main(){
     vec3 d=normalize(vDir);
     float az=atan(d.x,-d.z), el=asin(clamp(d.y,-1.,1.));
@@ -82,10 +94,14 @@ const skyMat = new THREE.ShaderMaterial({
       float base = i==0? .035 : i==1? .0 : i==2? -.05 : -.15;
       float amp  = i==0? .07 : i==1? .12 : i==2? .2 : .28;
       float fr   = i==0? 1.6 : i==1? 3.1 : i==2? 5.2 : 6.7;
+      float cf   = i==0? 22. : i==1? 15. : i==2? 10. : 6.5;       // crowns per radian: farther = smaller
       float rise = i==2? .16 : i==3? .55 : 0.;
       vec3 tc    = i==0? vec3(.30,.44,.50) : i==1? vec3(.13,.29,.17) : i==2? vec3(.06,.18,.06) : vec3(.022,.075,.028);
       float sw=uWind*.012*sin(uSway+fi*2.+az*6.)*fi;
-      float h=base+amp*(fbm(vec2(az*fr+fi*17.3+sw*3., fi*3.1))-.5)*2.
+      float cx=az*cf+fi*17.3+sw*cf*.25;
+      float h=base+amp*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)*1.4
+             +(crowns(cx,fi*5.1)+.35*crowns(cx*1.9+3.,fi*5.1+2.)-.8)/cf*1.3
+             +.012*(noise(vec2(az*cf*6., fi))-.5)
              +rise*smoothstep(.12,.75,abs(az+.06*(fi-2.)));
       float blur=mix(.01,.045,fi/3.);
       float m=smoothstep(h+blur,h-blur,el);
@@ -388,6 +404,51 @@ function initAudio(){
   const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200;
   rustle = ac.createGain(); rustle.gain.value = 0;
   ns.connect(bp); bp.connect(hp); hp.connect(rustle); rustle.connect(comp); ns.start();
+  nature = ac.createGain(); nature.gain.value = .05; nature.connect(comp); nature.connect(verb);
+  for (let i = 0; i < 3; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8));
+  setTimeout(bird, rnd(2000, 6000));
+}
+
+/* ================= Ambience: crickets and birds, very quiet ================= */
+let nature = null;
+function panned(pan){
+  const g = ac.createGain();
+  if (ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = pan; g.connect(p); p.connect(nature); }
+  else g.connect(nature);
+  return g;
+}
+// One cricket: trains of 3–5 short pulses at its own pitch, then a pause
+function cricket(f, pan){
+  if (ac.state === 'running'){
+    const now = ac.currentTime + .02, n = 3 + Math.floor(Math.random() * 3), lvl = rnd(.25, .6);
+    const g = panned(pan), o = ac.createOscillator(), e = ac.createGain();
+    o.frequency.value = f; e.gain.value = 0;
+    o.connect(e); e.connect(g);
+    for (let k = 0; k < n; k++){
+      const t0 = now + k * .045;
+      e.gain.setValueAtTime(0, t0); e.gain.linearRampToValueAtTime(lvl, t0 + .006);
+      e.gain.linearRampToValueAtTime(0, t0 + .03);
+    }
+    o.start(now); o.stop(now + n * .045 + .05);
+  }
+  setTimeout(cricket, rnd(500, 1400) + (Math.random() < .15 ? rnd(2000, 6000) : 0), f, pan);
+}
+// A small bird: a phrase of 2–6 quick swept whistles
+function bird(){
+  if (ac.state === 'running'){
+    const g = panned(rnd(-.9, .9)), base = rnd(2600, 4200), n = 2 + Math.floor(Math.random() * 5), up = Math.random() < .5;
+    let t = ac.currentTime + .02;
+    for (let k = 0; k < n; k++){
+      const d = rnd(.05, .14), f0 = base * rnd(.9, 1.1), f1 = f0 * (up ? rnd(1.2, 1.6) : rnd(.6, .85));
+      const o = ac.createOscillator(), e = ac.createGain();
+      o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d);
+      e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(rnd(.4, .8), t + .01);
+      e.gain.exponentialRampToValueAtTime(.001, t + d);
+      o.connect(e); e.connect(g); o.start(t); o.stop(t + d + .02);
+      t += d + rnd(.03, .12);
+    }
+  }
+  setTimeout(bird, rnd(4000, 14000));
 }
 // 玻璃的「叮鈴」：高音、非諧和泛音、每個泛音有兩個略微失諧的成分產生顫音
 const PART = [[1, 1, 1.7], [2.38, .5, 1.0], [4.07, .22, .5], [6.21, .1, .25], [8.9, .05, .12]];
@@ -431,7 +492,7 @@ function setSession(type){ if (navigator.audioSession){ try{ navigator.audioSess
 /* ================= 麥克風：偵測吹氣 ================= */
 let an = null, buf = null, floor = .01, micOK = false, blown = 0, stream = null;
 async function initMic(){
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){ say('此瀏覽器不支援麥克風，可以用手指滑過畫面', 6000); return; }
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){ say('This browser can’t use the mic. Swipe to make wind.', 6000); return; }
   try{
     setSession('play-and-record');
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
@@ -442,8 +503,8 @@ async function initMic(){
     an = ac.createAnalyser(); an.fftSize = 1024; buf = new Float32Array(an.fftSize);
     const mute = ac.createGain(); mute.gain.value = 0;
     src.connect(lp); lp.connect(an); an.connect(mute); mute.connect(ac.destination);   // Safari only runs nodes that reach the output
-    floor = .01; blown = 0; micOK = true; say('對著麥克風輕輕吹氣');
-  }catch(e){ setSession('playback'); say('無法使用麥克風，可以用手指滑過畫面', 6000); }
+    floor = .01; blown = 0; micOK = true; say('Blow gently into the mic');
+  }catch(e){ setSession('playback'); say('Mic unavailable. Swipe to make wind.', 6000); }
 }
 function stopMic(){
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -460,7 +521,7 @@ function setMode(m){
   meter.classList.toggle('on', m === 'manual');
   if (!started) return;
   if (m === 'manual') initMic();
-  else { stopMic(); say('自然微風', 2500); }
+  else { stopMic(); say('Gentle breeze', 2500); }
 }
 modeEl.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
