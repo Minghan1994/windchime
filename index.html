@@ -254,9 +254,9 @@ function drawPaint(S){
     const star = set.names.indexOf(set.star), rest = imgs.filter((_, i) => i !== star);
     for (let i = rest.length - 1; i > 0; i--){ const j = Math.floor(rand() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     g.globalAlpha = .94;
-    // star first, large, in the middle of the side facing the camera (texture x = 0)
-    const x0 = 0, R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
-    put(x0, h * .64, set.starSize, rnd(-.08, .08), imgs[star]);
+    // star first, large, a little off the middle of the side facing the camera (texture x = 0)
+    const x0 = (rand() < .5 ? -1 : 1) * w * rnd(.035, .055), R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
+    put(x0, h * rnd(.6, .68), set.starSize, rnd(-.08, .08), imgs[star]);
     rest.forEach((img, i, _, sc = rnd(.72, 1.05)) => put((x0 + R + (i + .5 + rnd(-.1, .1)) * gap) % w, ys(sc), sc, rnd(-.15, .15), img));
     g.globalAlpha = 1;
   }
