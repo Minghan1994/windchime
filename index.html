@@ -318,7 +318,7 @@ const SEASONS = {
     forest: [0, 1, 1, 0],
     glass: [62, 140, 176], rim: [40, 86, 170], wash: [60, 110, 170],
     // loud cicadas; still, hot air with the odd puff
-    crickets: 1, birds: .5, birdGap: 1, birdVol: .8, cicadas: 2, rustle: 1, gust: .3, breeze: [.08, .22, .6, .85] },
+    crickets: 1, birds: .5, birdGap: 1, birdVol: .8, cicadas: 3, rustle: 1, gust: .3, breeze: [.08, .22, .6, .85] },
   autumn: { name: 'Autumn', sky: [[.60, .70, .86], [.08, .25, .62]], cloud: -.04, sun: 1,
     trees: [[.46, .40, .42], [.50, .12, .04], [.44, .07, .025], [.13, .022, .01]], alt: [.46, .30, .04], altAmt: .3, hi: [.95, .45, .1], snow: 0,
     fall: [.85, .32, .1, .3], shape: 1, hemi: [0xffe8d2, 0x4a2e18, 1.05], sunL: [0xffd8a6, 3.0],
@@ -558,7 +558,13 @@ function initAudio(){
   ws.connect(gustF); gustF.connect(gustG); gustG.connect(comp); ws.start(0, 1.3);
   nature = ac.createGain(); nature.gain.value = .05; nature.connect(comp); nature.connect(verb);
   cicadaBus = ac.createGain(); cicadaBus.gain.value = S.cicadas ? .35 : 0; cicadaBus.connect(comp);
-  [[4300, 97, -.6], [5600, 131, .5]].forEach(([f, r, p], i) => setTimeout(cicadaSwell, rnd(0, 2500), cicadaVoice(f, r, p), i));
+  // a near and a farther aburazemi (sizzle) and a minminzemi (tonal, rhythmic)
+  const voices = [
+    Object.assign(cicadaVoice(clickTrain(3, 470, .25, 4700, .0004, .6), -.5, 'abura'), { lvl: 1 }),
+    Object.assign(cicadaVoice(clickTrain(3.3, 520, .3, 5300, .0003, .8), .6, 'abura'), { lvl: .45 }),
+    cicadaVoice(clickTrain(2.5, 230, .04, 3900, .0018, .1), .15, 'minmin')
+  ];
+  voices.forEach((v, i) => setTimeout(cicadaSing, rnd(0, 3000), v, i));
   for (let i = 0; i < 4; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8), i);
   setTimeout(bird, rnd(2000, 6000));
 }
@@ -587,32 +593,64 @@ function cricket(f, pan, idx){
   }
   setTimeout(cricket, rnd(500, 1400) + (Math.random() < .15 ? rnd(2000, 6000) : 0), f, pan, idx);
 }
-// Cicada: noise in a narrow band, buzzing at ~100 Hz
-function cicadaVoice(f, rate, pan){
-  const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 3;
-  const am = ac.createGain(); am.gain.value = .5;
-  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = rate; lg.gain.value = .5;
-  lfo.connect(lg); lg.connect(am.gain);
+// Cicadas. A real cicada buckles its tymbals hundreds of times a second; each click rings the body
+// at a few kHz. So each voice is a looped buffer of jittered clicks, each a short decaying sine (plus a
+// little noise for the sizzle), and a gain envelope shapes the song.
+function clickTrain(secs, rate, jit, f, tau, noise){
+  const sr = ac.sampleRate, len = Math.round(secs * sr), buf = ac.createBuffer(1, len, sr), d = buf.getChannelData(0);
+  const L = Math.round(tau * 6 * sr);
+  for (let t = 0; t < secs; t += (1 + rnd(-jit, jit)) / rate){
+    const i0 = Math.round(t * sr), a = rnd(.5, 1), ff = f * rnd(.97, 1.03), ph = rnd(0, 6.3);
+    for (let n = 0; n < L; n++){
+      const e = Math.exp(-n / (tau * sr));
+      d[(i0 + n) % len] += a * e * (Math.sin(ph + 6.2832 * ff * n / sr) + .35 * Math.sin(6.2832 * ff * 1.52 * n / sr) + noise * (Math.random() * 2 - 1));
+    }
+  }
+  let ss = 0; for (let i = 0; i < len; i++) ss += d[i] * d[i];
+  const k = .12 / Math.sqrt(ss / len); for (let i = 0; i < len; i++) d[i] *= k;   // same loudness for every voice
+  return buf;
+}
+function cicadaVoice(buf, pan, kind){
+  const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2200;
   const env = ac.createGain(); env.gain.value = 0;
-  src.connect(bp); bp.connect(am); am.connect(env);
+  src.connect(hp); hp.connect(env);
   if (ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = pan; env.connect(p); p.connect(cicadaBus); }
   else env.connect(cicadaBus);
-  src.start(0, rnd(0, 2)); lfo.start();
-  return env;
+  src.start(0, rnd(0, buf.duration));
+  return { src, env, kind };
 }
-// long swells: rise, hold the drone, fade, pause
-function cicadaSwell(env, idx){
-  const now = ac.currentTime; let next = rnd(2, 5);
+function cicadaSing(v, idx){
+  const now = ac.currentTime + .05, g = v.env.gain, pr = v.src.playbackRate;
+  let next = rnd(2, 5);
   if (ac.state === 'running' && idx < S.cicadas){
-    const up = rnd(1.5, 3), hold = rnd(4, 10), down = rnd(1.5, 3), lvl = rnd(.6, 1);
-    env.gain.cancelScheduledValues(now); env.gain.setValueAtTime(env.gain.value, now);
-    env.gain.linearRampToValueAtTime(lvl, now + up);
-    env.gain.setValueAtTime(lvl, now + up + hold);
-    env.gain.linearRampToValueAtTime(0, now + up + hold + down);
-    next = up + hold + down + rnd(.5, 4);
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now);
+    pr.cancelScheduledValues(now); pr.setValueAtTime(pr.value, now);
+    if (v.kind === 'abura'){
+      // aburazemi: a long sizzling "jiiii", swelling in, wavering, then dying away
+      const up = rnd(2, 4), hold = rnd(8, 20), down = rnd(2, 4), lvl = v.lvl;
+      g.linearRampToValueAtTime(lvl, now + up);
+      for (let t = up; t < up + hold; t += rnd(.8, 2)) g.linearRampToValueAtTime(lvl * rnd(.75, 1), now + t);
+      g.linearRampToValueAtTime(0, now + up + hold + down);
+      pr.linearRampToValueAtTime(rnd(.98, 1.03), now + up + hold);
+      next = up + hold + down + rnd(2, 8);
+    } else {
+      // minminzemi: "miiin, min-min-min-min, miii"
+      let t = now;
+      pr.setValueAtTime(.9, t); g.linearRampToValueAtTime(.9, t + .8); pr.linearRampToValueAtTime(1, t + .8);
+      t += 1.1;
+      const n = 6 + Math.floor(Math.random() * 7), per = rnd(.26, .34);
+      for (let k = 0; k < n; k++){
+        g.linearRampToValueAtTime(1, t + .05); pr.linearRampToValueAtTime(1.04, t + .05);
+        g.linearRampToValueAtTime(.25, t + per * .8); pr.linearRampToValueAtTime(1, t + per * .8);
+        t += per;
+      }
+      g.linearRampToValueAtTime(.7, t + .3); pr.linearRampToValueAtTime(.94, t + 1.4);
+      g.linearRampToValueAtTime(0, t + 1.5);
+      next = t - now + 1.5 + rnd(4, 12);
+    }
   }
-  setTimeout(cicadaSwell, next * 1000, env, idx);
+  setTimeout(cicadaSing, next * 1000, v, idx);
 }
 // A small bird: a phrase of quick swept whistles (longer, louder songs in spring)
 function bird(){
