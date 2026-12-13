@@ -122,8 +122,9 @@ const skyMat = new THREE.ShaderMaterial({
       float m=smoothstep(h+blur,h-blur,el);
       float tex=fbm(vec2(az*fr*3.+sw*8., el*16.+fi*5.));
       vec3 tc=uTree[i];
-      // some crowns take a second colour (green among blossoms, yellow among red maples)
-      float alt=uAltAmt*step(.5,fi)*step(kind,2.5)*smoothstep(.4,.7,noise(vec2(cx*.45,fi*5.1+11.)));
+      // some crowns take a second colour (green among blossoms, yellow among red maples);
+      // not the nearest row, where the dark shade turns the blend muddy
+      float alt=uAltAmt*step(.5,fi)*step(fi,2.5)*step(kind,2.5)*smoothstep(.4,.7,noise(vec2(cx*.45,fi*5.1+11.)));
       tc=mix(tc, uAlt*dot(tc,vec3(.333))/max(dot(uAlt,vec3(.333)),.01), alt);
       vec3 t=tc*(.45+1.2*tex);
       t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
@@ -306,7 +307,7 @@ const artLoaded = Promise.all(Object.entries(ART).flatMap(([k, a]) => a.names.ma
 let ac = null, out = null, verb = null, rustle = null, gustG = null, gustF = null, cicadaBus = null, noiseBuf = null;
 const SEASONS = {
   spring: { name: 'Spring', sky: [[.66, .74, .86], [.22, .40, .74]], cloud: .03, sun: .9,
-    trees: [[.60, .52, .60], [.70, .38, .48], [.60, .26, .36], [.26, .10, .14]], alt: [.24, .38, .16], altAmt: .3, hi: [1.15, .78, .88], snow: 0,
+    trees: [[.60, .52, .60], [.70, .38, .48], [.60, .26, .36], [.42, .17, .24]], alt: [.24, .38, .16], altAmt: .3, hi: [1.15, .78, .88], snow: 0,
     fall: [1, .78, .85, .7], shape: 1, hemi: [0xeee4ff, 0x4a3a3e, 1.15], sunL: [0xfff2ea, 3.0],
     forest: [1, .78, .62, -.03],
     glass: [222, 128, 156], rim: [200, 70, 110], wash: [205, 110, 140],
