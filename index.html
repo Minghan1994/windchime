@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1a1712">
+<title>風鈴</title>
+<meta name="claude:search" content="一個日式江戶風鈴的 3D 互動場景，玻璃風鈴掛在窗緣下，窗外是藍天與樹林。對著手機麥克風吹氣或用手指滑過畫面，風鈴會擺動並發出聲音。畫面帶有底片濾鏡與噪點。">
+<style>
+  html,body{margin:0;height:100%;background:#1a1712;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 40px);
+    text-align:center;color:#fff;opacity:.8;font:15px/1.4 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;
+    letter-spacing:.1em;text-shadow:0 1px 8px rgba(0,0,0,.55);transition:opacity 1.2s ease;pointer-events:none}
+  #hint.off{opacity:0}
+</style>
+</head>
+<body>
+<div id="hint">輕觸畫面開始</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const hint = document.getElementById('hint');
+let hintTimer = 0;
+function say(txt, ms){
+  hint.textContent = txt; hint.classList.remove('off');
+  clearTimeout(hintTimer);
+  if (ms) hintTimer = setTimeout(() => hint.classList.add('off'), ms);
+}
+
+/* ================= 渲染器 ================= */
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.prepend(renderer.domElement);
+const cv = renderer.domElement;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
+
+/* ================= 天空與樹林（失焦的遠景） ================= */
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false,
+  uniforms: { uTime: { value: 0 }, uSway: { value: 0 }, uWind: { value: 0 }, uSun: { value: 1 } },
+  vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `
+  precision highp float;
+  varying vec3 vDir; uniform float uTime, uSway, uWind, uSun;
+  float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+  float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+  float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+vec2(11.3,7.1); a*=.5; } return s; }
+  void main(){
+    vec3 d=normalize(vDir);
+    float az=atan(d.x,-d.z), el=asin(clamp(d.y,-1.,1.));
+    // 夏日天空
+    vec3 col=mix(vec3(.50,.68,.88), vec3(.07,.22,.62), pow(smoothstep(-.05,.9,el),.5));
+    vec3 sd=normalize(vec3(.55,.62,-.56));
+    float sdot=max(dot(d,sd),0.);
+    col+=vec3(1.,.88,.66)*(pow(sdot,6.)*.22+pow(sdot,60.)*.6+pow(sdot,900.)*8.*uSun);
+    // 積雲
+    vec2 cp=d.xz/max(d.y+.22,.07)*.9+vec2(uTime*.006,0.);
+    float c=fbm(cp*1.2+fbm(cp*2.6+3.)*.7);
+    float cov=smoothstep(.54,.78,c)*smoothstep(-.03,.2,el);
+    vec3 ccol=mix(vec3(.55,.63,.76), vec3(1.25,1.2,1.12), smoothstep(.55,.95,c+el*.4));
+    col=mix(col,ccol,cov*.95);
+    // 層層樹林，越近越暗、越模糊
+    for(int i=0;i<4;i++){
+      float fi=float(i);
+      float base = i==0? .035 : i==1? .0 : i==2? -.05 : -.15;
+      float amp  = i==0? .07 : i==1? .12 : i==2? .2 : .28;
+      float fr   = i==0? 1.6 : i==1? 3.1 : i==2? 5.2 : 6.7;
+      float rise = i==2? .16 : i==3? .55 : 0.;
+      vec3 tc    = i==0? vec3(.30,.44,.50) : i==1? vec3(.13,.29,.17) : i==2? vec3(.06,.18,.06) : vec3(.022,.075,.028);
+      float sw=uWind*.012*sin(uSway+fi*2.+az*6.)*fi;
+      float h=base+amp*(fbm(vec2(az*fr+fi*17.3+sw*3., fi*3.1))-.5)*2.
+             +rise*smoothstep(.12,.75,abs(az+.06*(fi-2.)));
+      float blur=mix(.01,.045,fi/3.);
+      float m=smoothstep(h+blur,h-blur,el);
+      float tex=fbm(vec2(az*fr*3.+sw*8., el*16.+fi*5.));
+      vec3 t=tc*(.45+1.2*tex);
+      t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
+      t=mix(t, t+vec3(.5,.62,.22)*.5, smoothstep(.55,.8,tex)*step(.5,fi)*.5);
+      col=mix(col,t,m);
+    }
+    col=mix(col, col*.35, smoothstep(-.25,-.9,el));
+    gl_FragColor=vec4(col,1.);
+  }`
+});
+const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), skyMat);
+sky.renderOrder = -10;
+scene.add(sky);
+
+// 用同一片天空做環境反射
+{
+  const pm = new THREE.PMREMGenerator(renderer);
+  const s2 = new THREE.Scene();
+  // 環境貼圖不放太陽小圓盤：它太亮太小，會在玻璃反射裡變成零散的白點
+  const envMat = skyMat.clone(); envMat.uniforms.uSun.value = 0;
+  s2.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), envMat));
+  scene.environment = pm.fromScene(s2, 0, 0.1, 100).texture;
+  pm.dispose();
+}
+
+/* ================= 光 ================= */
+scene.add(new THREE.HemisphereLight(0xd6e8ff, 0x34452a, 1.1));
+const sun = new THREE.DirectionalLight(0xfff0d6, 3.2);
+sun.position.set(5.5, 6.2, -5.6);
+scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffe6c8, 0.9);   // 室內反彈的微弱暖光
+fill.position.set(-2, -1, 8);
+scene.add(fill);
+
+/* ================= 材質貼圖 ================= */
+function canvasTex(w, h, draw, repeat){
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  if (repeat){ t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+  return t;
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+const woodTex = canvasTex(1024, 256, (g, w, h) => {
+  g.fillStyle = '#6a4a30'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 900; i++){
+    const y = rnd(0, h), l = rnd(120, 900), x = rnd(-200, w);
+    g.strokeStyle = `rgba(${Math.random() < .5 ? '20,12,6' : '120,88,58'},${rnd(.03, .16)})`;
+    g.lineWidth = rnd(.5, 2.5);
+    g.beginPath(); g.moveTo(x, y);
+    g.bezierCurveTo(x + l * .3, y + rnd(-4, 4), x + l * .6, y + rnd(-4, 4), x + l, y + rnd(-3, 3)); g.stroke();
+  }
+  for (let i = 0; i < 4; i++){   // 木節
+    const x = rnd(0, w), y = rnd(30, h - 30);
+    for (let r = 22; r > 2; r -= 3){
+      g.strokeStyle = `rgba(18,10,5,${.1 + (22 - r) * .012})`; g.lineWidth = 1.2;
+      g.beginPath(); g.ellipse(x, y, r * 2.2, r * .7, 0, 0, 7); g.stroke();
+    }
+  }
+}, true);
+
+const paperTex = canvasTex(256, 1280, (g, w, h) => {
+  g.fillStyle = '#f6f1e4'; g.fillRect(0, 0, w, h);
+  const wash = g.createLinearGradient(0, h * .52, 0, h);     // 藍染暈色
+  wash.addColorStop(0, 'rgba(60,110,170,0)'); wash.addColorStop(.6, 'rgba(60,110,170,.3)'); wash.addColorStop(1, 'rgba(38,78,140,.62)');
+  g.fillStyle = wash; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 1400; i++){                               // 和紙纖維
+    const x = rnd(0, w), y = rnd(0, h), a = rnd(0, 6.3), l = rnd(6, 34);
+    g.strokeStyle = Math.random() < .6 ? `rgba(255,255,255,${rnd(.1, .4)})` : `rgba(120,100,70,${rnd(.04, .14)})`;
+    g.lineWidth = rnd(.4, 1.2);
+    g.beginPath(); g.moveTo(x, y);
+    g.quadraticCurveTo(x + Math.cos(a) * l * .5 + rnd(-4, 4), y + Math.sin(a) * l * .5 + rnd(-4, 4), x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  g.fillStyle = 'rgba(40,30,20,.5)'; g.beginPath(); g.arc(w / 2, 26, 5, 0, 7); g.fill();   // 穿線孔
+});
+
+const paintTex = canvasTex(1024, 512, (g, w, h) => {
+  g.clearRect(0, 0, w, h);
+  // 頂端實色、往下漸漸變透明（貼圖 y=0 是風鈴頂端）
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0,   'rgba(62,140,176,1)');
+  grad.addColorStop(.16, 'rgba(70,150,182,.95)');
+  grad.addColorStop(.34, 'rgba(70,146,176,.62)');
+  grad.addColorStop(.52, 'rgba(96,170,190,.22)');
+  grad.addColorStop(.68, 'rgba(120,190,200,0)');
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  // 手工吹製的玻璃：顏色有一點不均勻
+  for (let i = 0; i < 260; i++){
+    const y = rnd(0, h * .45), x = rnd(0, w);
+    g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '20,60,90'},${rnd(.015, .05) * (1 - y / (h * .45))})`;
+    g.beginPath(); g.ellipse(x, y, rnd(20, 70), rnd(6, 18), 0, 0, 7); g.fill();
+  }
+  g.lineCap = 'round';
+  // 水草
+  for (let i = 0; i < 9; i++){
+    const x = rnd(0, w), y0 = h * .86;
+    g.strokeStyle = `rgba(40,${Math.floor(rnd(120, 160))},110,.75)`; g.lineWidth = rnd(5, 9);
+    g.beginPath(); g.moveTo(x, y0);
+    g.bezierCurveTo(x + rnd(-30, 30), y0 - 50, x + rnd(-40, 40), y0 - 100, x + rnd(-30, 30), y0 - rnd(110, 170)); g.stroke();
+  }
+  // 金魚
+  const fish = (x, y, s, dir, col) => {
+    g.save(); g.translate(x, y); g.scale(dir * s, s); g.rotate(rnd(-.25, .25));
+    g.fillStyle = col;
+    g.beginPath(); g.ellipse(0, 0, 44, 22, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(-34, 0);
+    g.bezierCurveTo(-70, -44, -104, -40, -96, -8); g.bezierCurveTo(-88, 0, -88, 0, -96, 10);
+    g.bezierCurveTo(-106, 42, -70, 44, -34, 0); g.fill();
+    g.beginPath(); g.moveTo(-6, -18); g.quadraticCurveTo(4, -44, -26, -34); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.ellipse(8, 4, 20, 9, 0, 0, 7); g.fill();
+    g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(28, -5, 4, 0, 7); g.fill();
+    g.restore();
+  };
+  fish(w * .16, h * .52, 1.0, 1, 'rgba(214,52,34,.9)');
+  fish(w * .47, h * .62, .8, -1, 'rgba(232,96,36,.9)');
+  fish(w * .80, h * .50, .95, 1, 'rgba(206,44,40,.9)');
+  // 口緣藍線
+  g.fillStyle = 'rgba(40,86,170,.8)'; g.fillRect(0, h * .955, w, h * .03);
+});
+paintTex.flipY = false;
+
+/* ================= 窗框 ================= */
+woodTex.repeat.set(3, 1);
+const woodMat = new THREE.MeshStandardMaterial({ map: woodTex, roughness: .78, metalness: 0, envMapIntensity: .12 });
+const beam = new THREE.Mesh(new THREE.BoxGeometry(60, 2.4, 1.6), woodMat);
+beam.position.set(0, 1.2, 0); scene.add(beam);
+const lip = new THREE.Mesh(new THREE.BoxGeometry(60, .22, 2.3), woodMat);     // 窗緣下緣的細木條
+lip.position.set(0, .11, 0); scene.add(lip);
+const eave = new THREE.Mesh(new THREE.BoxGeometry(60, .5, 7), new THREE.MeshStandardMaterial({ color: 0x1c140e, roughness: .9, envMapIntensity: .2 }));
+eave.position.set(0, 2.6, -4.2); eave.rotation.x = .22; scene.add(eave);
+const brass = new THREE.MeshStandardMaterial({ color: 0xb08a48, roughness: .35, metalness: 1 });
+const hook = new THREE.Mesh(new THREE.TorusGeometry(.11, .028, 10, 24, Math.PI * 1.5), brass);
+hook.position.set(0, -.1, 0); hook.rotation.z = Math.PI * .75; scene.add(hook);
+const hookStem = new THREE.Mesh(new THREE.CylinderGeometry(.028, .028, .12, 8), brass);
+hookStem.position.set(0, .03, 0); scene.add(hookStem);
+
+/* ================= 風鈴 ================= */
+const LT = 1.3;      // 掛鉤到玻璃頂
+const DOME_H = 2.0;  // 玻璃罩高
+const LC = DOME_H;   // 內線支點到舌（在口緣高度）
+const LP = 1.0;      // 舌到短冊
+const RIM = .52, CLAP = .1;
+const LIM = (RIM - CLAP) / LC;       // 舌碰到口緣的角度
+const PAPER_W = .62, PAPER_L = 3.1, SEG = 36;
+
+const strMat = new THREE.MeshStandardMaterial({ color: 0xe9e2d2, roughness: .95, envMapIntensity: .3 });
+function cord(len, r = .016){
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 6), strMat);
+  m.position.y = -len / 2; return m;
+}
+
+const domeG = new THREE.Group(); domeG.position.y = -.2; scene.add(domeG);
+domeG.add(cord(LT));
+const pivot = new THREE.Object3D(); pivot.position.y = -LT; domeG.add(pivot);
+
+// 江戶風鈴的輪廓：圓球、下方收口
+const prof = [];
+prof.push(new THREE.Vector2(.045, 0));
+for (let i = 0; i <= 44; i++){
+  const th = THREE.MathUtils.degToRad(4 + i * (140 - 4) / 44);
+  prof.push(new THREE.Vector2(Math.sin(th), -.96 + Math.cos(th) * .98));
+}
+prof.push(new THREE.Vector2(.58, -1.82), new THREE.Vector2(.535, -1.91), new THREE.Vector2(RIM, -1.97), new THREE.Vector2(.545, -2.0));
+const domeGeo = new THREE.LatheGeometry(prof, 96);
+const glass = new THREE.Mesh(domeGeo, new THREE.MeshPhysicalMaterial({
+  color: 0xffffff, roughness: .06, metalness: 0,
+  transmission: 1, thickness: .22, ior: 1.5,
+  attenuationColor: new THREE.Color(0xbfe9e4), attenuationDistance: 1.4,
+  specularIntensity: 1, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: .07,
+  side: THREE.DoubleSide, depthWrite: false
+}));
+glass.position.y = -LT; domeG.add(glass);
+const paint = new THREE.Mesh(domeGeo, new THREE.MeshStandardMaterial({
+  map: paintTex, transparent: true, roughness: .12, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.1
+}));
+paint.position.y = -LT; paint.scale.setScalar(1.004); paint.renderOrder = 2; domeG.add(paint);
+const knot = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), strMat);
+knot.position.y = -LT + .02; domeG.add(knot);
+
+const innerG = new THREE.Group(); scene.add(innerG);
+innerG.add(cord(LC + LP, .013));
+const clapper = new THREE.Mesh(new THREE.CylinderGeometry(CLAP, CLAP, .42, 20, 1, true), new THREE.MeshPhysicalMaterial({
+  color: 0xd9f2ee, roughness: .12, transparent: false, side: THREE.DoubleSide, envMapIntensity: 1.6, clearcoat: 1
+}));
+clapper.position.y = -LC; innerG.add(clapper);
+const tip = new THREE.Object3D(); tip.position.y = -(LC + LP); innerG.add(tip);
+
+const paperGeo = new THREE.PlaneGeometry(PAPER_W, PAPER_L, 1, SEG);
+const paper = new THREE.Mesh(paperGeo, new THREE.MeshStandardMaterial({
+  map: paperTex, side: THREE.DoubleSide, roughness: .92, envMapIntensity: .35,
+  emissive: 0xffffff, emissiveMap: paperTex, emissiveIntensity: .22      // 逆光透亮
+}));
+paper.frustumCulled = false; scene.add(paper);
+
+/* ================= 後製：色調、色差、暈光、噪點 ================= */
+let rt = null;
+const post = new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false,
+  uniforms: { tD: { value: null }, tB: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uGrain: { value: 1.5 } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`,
+  fragmentShader: `
+  precision highp float;
+  uniform sampler2D tD, tB; uniform vec2 uRes; uniform float uTime, uGrain; varying vec2 vUv;
+  vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
+  float h(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
+  void main(){
+    vec2 c=vUv-.5; float r2=dot(c,c);
+    vec2 o=c*(.0015+r2*.008);                                   // 鏡頭邊緣色差
+    vec3 col=vec3(texture2D(tD,vUv+o).r, texture2D(tD,vUv).g, texture2D(tD,vUv-o).b);
+    col+=texture2D(tB,vUv).rgb*.55*vec3(1.,.86,.72);              // 柔和光暈（模糊後的高光）
+    col=aces(col*.92);
+    col=pow(col,vec3(1./2.2));
+    float l=dot(col,vec3(.299,.587,.114));
+    col=mix(vec3(l),col,.84);                                 // 略降飽和
+    col=col*.90+.055;                                          // 底片的褪色黑位
+    col+=vec3(-.018,.012,.022)*(1.-l);                         // 暗部偏青綠
+    col+=vec3(.035,.014,-.035)*l*l;                            // 亮部偏暖
+    col*=1.-smoothstep(.08,.75,r2)*.75;                        // 暗角
+    vec2 gp=floor(gl_FragCoord.xy/uGrain); float fr=floor(uTime*24.);
+    float n=h(gp+fr*vec2(37.,91.))+h(gp*.5+fr*vec2(11.,53.)+7.)-1.;
+    col+=n*.085*(1.15-.6*l);                                   // 噪點
+    gl_FragColor=vec4(col,1.);
+  }`
+});
+// 光暈：先取亮部、縮小，再橫向與縱向高斯模糊，得到平順、自然的擴散
+const fsVert = `varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }`;
+const brightMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+  uniforms: { tD: { value: null }, uTexel: { value: new THREE.Vector2() } }, vertexShader: fsVert,
+  fragmentShader: `precision highp float; uniform sampler2D tD; uniform vec2 uTexel; varying vec2 vUv;
+  void main(){ vec3 c=vec3(0.);
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) c+=texture2D(tD,vUv+vec2(x,y)*uTexel).rgb;
+    c/=9.; c=min(c,vec3(6.)); float l=max(c.r,max(c.g,c.b));
+    gl_FragColor=vec4(c*smoothstep(.85,1.6,l),1.); }` });
+const blurMat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false,
+  uniforms: { tD: { value: null }, uDir: { value: new THREE.Vector2() } }, vertexShader: fsVert,
+  fragmentShader: `precision highp float; uniform sampler2D tD; uniform vec2 uDir; varying vec2 vUv;
+  void main(){ float w[5]; w[0]=.2270; w[1]=.1946; w[2]=.1216; w[3]=.0541; w[4]=.0162;
+    vec3 c=texture2D(tD,vUv).rgb*w[0];
+    for(int i=1;i<5;i++){ c+=texture2D(tD,vUv+uDir*float(i)).rgb*w[i]; c+=texture2D(tD,vUv-uDir*float(i)).rgb*w[i]; }
+    gl_FragColor=vec4(c,1.); }` });
+const fsScene = new THREE.Scene();
+const fsQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), brightMat); fsQuad.frustumCulled = false; fsScene.add(fsQuad);
+let bA = null, bB = null;
+function fsPass(mat, target){ fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, postCam); }
+function bloomPasses(){
+  brightMat.uniforms.tD.value = rt.texture; fsPass(brightMat, bA);
+  for (let k = 0; k < 2; k++){
+    const sp = 1 + k * 1.5;
+    blurMat.uniforms.tD.value = bA.texture; blurMat.uniforms.uDir.value.set(sp / bA.width, 0); fsPass(blurMat, bB);
+    blurMat.uniforms.tD.value = bB.texture; blurMat.uniforms.uDir.value.set(0, sp / bA.height); fsPass(blurMat, bA);
+  }
+}
+const postScene = new THREE.Scene();
+const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post); quad.frustumCulled = false; postScene.add(quad);
+
+function resize(){
+  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 2);
+  renderer.setPixelRatio(pr); renderer.setSize(w, h);
+  camera.aspect = w / h;
+  // 直向固定垂直視角；橫向或很窄時拉遠以保持完整入鏡
+  camera.fov = w / h < .42 ? 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(20)) * .42 / (w / h))) : 40;
+  camera.updateProjectionMatrix();
+  if (rt) rt.dispose();
+  rt = new THREE.WebGLRenderTarget(w * pr, h * pr, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true });
+  post.uniforms.tD.value = rt.texture;
+  if (bA){ bA.dispose(); bB.dispose(); }
+  const bw = Math.max(1, Math.round(w * pr / 4)), bh = Math.max(1, Math.round(h * pr / 4));
+  const bo = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+  bA = new THREE.WebGLRenderTarget(bw, bh, bo); bB = new THREE.WebGLRenderTarget(bw, bh, bo);
+  brightMat.uniforms.uTexel.value.set(1 / (w * pr), 1 / (h * pr));
+  post.uniforms.tB.value = bA.texture;
+  post.uniforms.uRes.value.set(w * pr, h * pr);
+  post.uniforms.uGrain.value = Math.max(1, pr * .8);
+}
+addEventListener('resize', resize); resize();
+
+/* ================= 聲音 ================= */
+let ac = null, out = null, verb = null, rustle = null;
+function initAudio(){
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  out = ac.createGain(); out.gain.value = .9; out.connect(comp); comp.connect(ac.destination);
+  const len = ac.sampleRate * 1.6, ir = ac.createBuffer(2, len, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++){ const d = ir.getChannelData(ch);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4); }
+  const cvr = ac.createConvolver(); cvr.buffer = ir;
+  verb = ac.createGain(); verb.gain.value = .14; verb.connect(cvr); cvr.connect(comp);
+  // 樹葉沙沙聲，隨風變大（高頻，不會被當成吹氣）
+  const nb = ac.createBuffer(1, ac.sampleRate * 3, ac.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+  const ns = ac.createBufferSource(); ns.buffer = nb; ns.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = .4;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200;
+  rustle = ac.createGain(); rustle.gain.value = 0;
+  ns.connect(bp); bp.connect(hp); hp.connect(rustle); rustle.connect(comp); ns.start();
+}
+// 玻璃的「叮鈴」：高音、非諧和泛音、每個泛音有兩個略微失諧的成分產生顫音
+const PART = [[1, 1, 1.7], [2.38, .5, 1.0], [4.07, .22, .5], [6.21, .1, .25], [8.9, .05, .12]];
+let lastHit = 0;
+function strike(vel, side){
+  if (!ac) return;
+  const now = ac.currentTime;
+  if (now - lastHit < .045) return; lastHit = now;
+  const amp = Math.min(1, Math.pow(vel / .9, 1.25)) * .26;
+  if (amp < .004) return;
+  const bus = ac.createGain(); bus.gain.value = amp;
+  if (ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = side * .35; bus.connect(p); p.connect(out); p.connect(verb); }
+  else { bus.connect(out); bus.connect(verb); }
+  const f0 = 2480 * (1 + (Math.random() - .5) * .006);
+  const bright = .6 + Math.min(1, vel / .9) * .6;
+  const nyq = ac.sampleRate * .45;
+  PART.forEach(([r, a, d], i) => {
+    if (f0 * r * 1.01 > nyq) return;
+    [1, 1.0034 + i * .0011].forEach((det, j) => {
+      const o = ac.createOscillator(), e = ac.createGain();
+      o.frequency.value = f0 * r * det;
+      const pk = a * (j ? .55 : 1) * (i ? bright : 1);
+      e.gain.setValueAtTime(0, now);
+      e.gain.linearRampToValueAtTime(pk, now + .002);
+      e.gain.exponentialRampToValueAtTime(.0001, now + d * (.85 + Math.random() * .3));
+      o.connect(e); e.connect(bus); o.start(now); o.stop(now + d * 1.2 + .05);
+    });
+  });
+  // 敲擊瞬間的「喀」
+  const nb = ac.createBuffer(1, ac.sampleRate * .02, ac.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nd.length);
+  const ns = ac.createBufferSource(); ns.buffer = nb;
+  const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5000;
+  const ng = ac.createGain(); ng.gain.value = .5;
+  ns.connect(hp); hp.connect(ng); ng.connect(bus); ns.start(now);
+}
+
+/* ================= 麥克風：偵測吹氣 ================= */
+let an = null, buf = null, floor = .01, micOK = false, blown = 0;
+async function initMic(){
+  try{
+    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const src = ac.createMediaStreamSource(st);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+    an = ac.createAnalyser(); an.fftSize = 1024; buf = new Float32Array(an.fftSize);
+    src.connect(lp); lp.connect(an);
+    micOK = true; say('對著麥克風輕輕吹氣');
+  }catch(e){ say('無法使用麥克風，可以用手指滑過畫面', 6000); }
+}
+function readMic(){
+  if (!an) return 0;
+  an.getFloatTimeDomainData(buf);
+  let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
+  const rms = Math.sqrt(s / buf.length);
+  floor += (rms - floor) * (rms < floor ? .2 : .002);
+  return Math.max(0, Math.min(1, (rms - floor * 2.2 - .004) * 9));     // ← 靈敏度：調整 9
+}
+
+/* ================= 觸控 ================= */
+let started = false, drag = null, touchGust = 0, touchDir = 1;
+cv.addEventListener('pointerdown', async e => {
+  if (!started){
+    started = true; initAudio();
+    if (ac.state === 'suspended') await ac.resume();
+    hint.classList.add('off');
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) initMic();
+    else say('此瀏覽器不支援麥克風，可以用手指滑過畫面', 6000);
+    C.vx += .9;
+    return;
+  }
+  if (ac && ac.state === 'suspended') ac.resume();
+  drag = { x: e.clientX, t: performance.now() };
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const now = performance.now(), sp = (e.clientX - drag.x) / Math.max(8, now - drag.t);
+  touchGust = Math.min(1, touchGust + Math.abs(sp) * .3);
+  if (sp) touchDir = Math.sign(sp);
+  drag = { x: e.clientX, t: now };
+});
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointercancel', () => drag = null);
+
+/* ================= 物理（以擺角表示） ================= */
+const G = { x: 0, z: 0, vx: 0, vz: 0 };     // 玻璃罩
+const C = { x: 0, z: 0, vx: 0, vz: 0 };     // 舌＋短冊的內線
+const P = { x: 0, z: 0, vx: 0, vz: 0 };     // 短冊本身的擺動
+const T = { a: .35, v: 0 };                 // 短冊的扭轉
+let wind = 0, sway = 0;
+const ph = Array.from({ length: 10 }, () => Math.random() * 100);
+const nz = (t, p) => Math.sin(t * 1.31 + p) * .5 + Math.sin(t * 2.73 + p * 1.7) * .3 + Math.sin(t * 5.17 + p * 2.3) * .2;
+const MG = 7, MC = 1, REST = .35;
+function step(dt, t){
+  const gust = wind * (.7 + .6 * nz(t * 2.4, ph[1]));
+  const fx = touchGust > .05 ? touchDir * .9 : .8 * nz(t * .6, ph[0]) + .5;
+  const fz = -.75 + .5 * nz(t * 1.9, ph[2]);                  // 吹氣是從鏡頭這側往窗外
+  const idle = .05;
+  G.vx += (-11 * G.x - .45 * G.vx + gust * .5 * fx + idle * .3 * nz(t * .5, ph[5])) * dt;
+  G.vz += (-11 * G.z - .45 * G.vz + gust * .5 * fz + idle * .3 * nz(t * .45, ph[6])) * dt;
+  C.vx += (-7 * C.x - .32 * C.vx + gust * 4.6 * fx + idle * nz(t * .7, ph[3])) * dt;
+  C.vz += (-7 * C.z - .32 * C.vz + gust * 4.6 * fz + idle * nz(t * .6, ph[4])) * dt;
+  G.x += G.vx * dt; G.z += G.vz * dt; C.x += C.vx * dt; C.z += C.vz * dt;
+  // 舌撞口緣
+  let rx = C.x - G.x, rz = C.z - G.z; const d = Math.hypot(rx, rz);
+  if (d > LIM){
+    rx /= d; rz /= d;
+    const over = d - LIM;
+    C.x -= rx * over * MG / (MC + MG); C.z -= rz * over * MG / (MC + MG);
+    G.x += rx * over * MC / (MC + MG); G.z += rz * over * MC / (MC + MG);
+    const vr = (C.vx - G.vx) * rx + (C.vz - G.vz) * rz;
+    if (vr > 0){
+      const j = (1 + REST) * vr / (1 / MC + 1 / MG);
+      C.vx -= j / MC * rx; C.vz -= j / MC * rz; G.vx += j / MG * rx; G.vz += j / MG * rz;
+      if (vr > .035) strike(vr, rx);
+    }
+  }
+  // 短冊：比線更容易被吹起、會扭轉
+  P.vx += (-9 * (P.x - C.x) - 1.3 * P.vx + gust * 9 * (fx + .6 * nz(t * 4.3, ph[7]))) * dt;
+  P.vz += (-9 * (P.z - C.z) - 1.3 * P.vz + gust * 9 * (fz + .6 * nz(t * 3.7, ph[8]))) * dt;
+  P.x += P.vx * dt; P.z += P.vz * dt;
+  T.v += (-1.6 * (T.a - .35) - .5 * T.v + gust * 16 * nz(t * 1.3, ph[9]) + .12 * nz(t * .4, ph[2])) * dt;
+  T.a += T.v * dt;
+}
+
+/* ================= 每幀 ================= */
+const v0 = new THREE.Vector3(), cen = new THREE.Vector3();
+function updatePaper(t){
+  tip.getWorldPosition(cen);
+  const pos = paperGeo.attributes.position, seg = PAPER_L / SEG, hw = PAPER_W / 2;
+  const fl = Math.min(1, wind * 1.4 + .03);
+  for (let j = 0; j <= SEG; j++){
+    const s = j / SEG, k = s * s * (3 - 2 * s);
+    const wave = Math.sin(s * 7 - t * 10) * fl * .16 * s;
+    const ax = C.x + (P.x - C.x) * k + wave * .5, az = C.z + (P.z - C.z) * k + wave;
+    if (j){ v0.set(Math.sin(ax), -1, Math.sin(az)).normalize(); cen.addScaledVector(v0, seg); }
+    const tw = T.a * (.35 + .65 * s) + Math.sin(s * 4.5 - t * 7.5) * fl * .35;
+    const cx = Math.cos(tw) * hw, cz = Math.sin(tw) * hw;
+    pos.setXYZ(j * 2, cen.x - cx, cen.y, cen.z - cz);
+    pos.setXYZ(j * 2 + 1, cen.x + cx, cen.y, cen.z + cz);
+  }
+  pos.needsUpdate = true; paperGeo.computeVertexNormals();
+}
+
+let last = performance.now();
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - last) / 1000); last = now;
+  const t = now / 1000;
+  const target = Math.max(micOK ? readMic() : 0, touchGust);
+  wind += (target - wind) * (target > wind ? .35 : .05);
+  touchGust *= .9;
+  if (micOK && wind > .25 && ++blown === 40) hint.classList.add('off');
+  for (let i = 0; i < 6; i++) step(dt / 6, t + i * dt / 6);
+  sway += dt * (.5 + wind * 5);
+  if (rustle) rustle.gain.value += ((.006 + wind * .05) - rustle.gain.value) * .1;
+
+  domeG.rotation.set(-G.z, 0, G.x);
+  domeG.updateMatrixWorld();
+  pivot.getWorldPosition(innerG.position);
+  innerG.rotation.set(-C.z, 0, C.x);
+  innerG.updateMatrixWorld();
+  updatePaper(t);
+
+  camera.position.set(Math.sin(t * .21) * .18, -3.75 + Math.cos(t * .17) * .08, 12.6);   // 手持的輕微晃動
+  camera.lookAt(0, -3.7, 0);
+
+  skyMat.uniforms.uTime.value = t; skyMat.uniforms.uSway.value = sway; skyMat.uniforms.uWind.value = Math.min(1, .15 + wind);
+  post.uniforms.uTime.value = t;
+  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  bloomPasses();
+  renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
