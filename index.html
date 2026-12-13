@@ -318,7 +318,7 @@ const SEASONS = {
     forest: [0, 1, 1, 0],
     glass: [62, 140, 176], rim: [40, 86, 170], wash: [60, 110, 170],
     // loud cicadas; still, hot air with the odd puff
-    crickets: 1, birds: .5, birdGap: 1, birdVol: .8, cicadas: 3, rustle: 1, gust: .3, breeze: [.08, .22, .6, .85] },
+    crickets: 1, birds: .5, birdGap: 1, birdVol: .8, cicadas: 2, rustle: 1, gust: .3, breeze: [.08, .22, .6, .85] },
   autumn: { name: 'Autumn', sky: [[.60, .70, .86], [.08, .25, .62]], cloud: -.04, sun: 1,
     trees: [[.46, .40, .42], [.50, .12, .04], [.44, .07, .025], [.13, .022, .01]], alt: [.46, .30, .04], altAmt: .3, hi: [.95, .45, .1], snow: 0,
     fall: [.85, .32, .1, .3], shape: 1, hemi: [0xffe8d2, 0x4a2e18, 1.05], sunL: [0xffd8a6, 3.0],
@@ -558,7 +558,7 @@ function initAudio(){
   ws.connect(gustF); gustF.connect(gustG); gustG.connect(comp); ws.start(0, 1.3);
   nature = ac.createGain(); nature.gain.value = .05; nature.connect(comp); nature.connect(verb);
   cicadaBus = ac.createGain(); cicadaBus.gain.value = S.cicadas ? .35 : 0; cicadaBus.connect(comp);
-  [[4300, 97, -.6], [5600, 131, .5], [3700, 83, .1]].forEach(([f, r, p], i) => setTimeout(cicadaSwell, rnd(0, 2500), cicadaVoice(f, r, p), i));
+  [[4300, 97, -.6], [5600, 131, .5]].forEach(([f, r, p], i) => setTimeout(cicadaSwell, rnd(0, 2500), cicadaVoice(f, r, p), i));
   for (let i = 0; i < 4; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8), i);
   setTimeout(bird, rnd(2000, 6000));
 }
