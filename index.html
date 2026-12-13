@@ -14,10 +14,22 @@
     text-align:center;color:#fff;opacity:.8;font:15px/1.4 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;
     letter-spacing:.1em;text-shadow:0 1px 8px rgba(0,0,0,.55);transition:opacity 1.2s ease;pointer-events:none}
   #hint.off{opacity:0}
+  #mode{position:fixed;top:calc(env(safe-area-inset-top) + 14px);right:14px;z-index:2;display:flex;padding:3px;gap:2px;
+    border-radius:999px;background:rgba(20,18,14,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    font:13px/1 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;letter-spacing:.06em}
+  #mode button{all:unset;cursor:pointer;padding:8px 14px;border-radius:999px;color:rgba(255,255,255,.75)}
+  #mode button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1a1712}
+  #mode button:focus-visible{outline:2px solid #fff}
+  #meter{position:fixed;top:calc(env(safe-area-inset-top) + 56px);right:22px;width:90px;height:3px;border-radius:2px;
+    background:rgba(255,255,255,.2);overflow:hidden;opacity:0;transition:opacity .4s}
+  #meter.on{opacity:1}
+  #meter i{display:block;height:100%;width:0;background:#fff}
 </style>
 </head>
 <body>
 <div id="hint">輕觸畫面開始</div>
+<div id="mode" role="group" aria-label="Mode"><button data-m="auto" aria-pressed="true">Auto</button><button data-m="manual" aria-pressed="false">Manual</button></div>
+<div id="meter" aria-hidden="true"><i></i></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -359,6 +371,7 @@ addEventListener('resize', resize); resize();
 /* ================= 聲音 ================= */
 let ac = null, out = null, verb = null, rustle = null;
 function initAudio(){
+  setSession('playback');
   ac = new (window.AudioContext || window.webkitAudioContext)();
   const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
   out = ac.createGain(); out.gain.value = .9; out.connect(comp); comp.connect(ac.destination);
@@ -412,17 +425,52 @@ function strike(vel, side){
   ns.connect(hp); hp.connect(ng); ng.connect(bus); ns.start(now);
 }
 
+// iOS: 'playback' plays through the silent switch; 'play-and-record' is needed while the mic is open
+function setSession(type){ if (navigator.audioSession){ try{ navigator.audioSession.type = type; }catch(e){} } }
+
 /* ================= 麥克風：偵測吹氣 ================= */
-let an = null, buf = null, floor = .01, micOK = false, blown = 0;
+let an = null, buf = null, floor = .01, micOK = false, blown = 0, stream = null;
 async function initMic(){
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){ say('此瀏覽器不支援麥克風，可以用手指滑過畫面', 6000); return; }
   try{
-    const st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    const src = ac.createMediaStreamSource(st);
+    setSession('play-and-record');
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    if (mode !== 'manual'){ stopMic(); return; }
+    if (ac.state === 'suspended') await ac.resume();
+    const src = ac.createMediaStreamSource(stream);
     const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
     an = ac.createAnalyser(); an.fftSize = 1024; buf = new Float32Array(an.fftSize);
-    src.connect(lp); lp.connect(an);
-    micOK = true; say('對著麥克風輕輕吹氣');
-  }catch(e){ say('無法使用麥克風，可以用手指滑過畫面', 6000); }
+    const mute = ac.createGain(); mute.gain.value = 0;
+    src.connect(lp); lp.connect(an); an.connect(mute); mute.connect(ac.destination);   // Safari only runs nodes that reach the output
+    floor = .01; blown = 0; micOK = true; say('對著麥克風輕輕吹氣');
+  }catch(e){ setSession('playback'); say('無法使用麥克風，可以用手指滑過畫面', 6000); }
+}
+function stopMic(){
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null; an = null; micOK = false;
+  setSession('playback');
+}
+
+/* ================= 模式：Auto 自然微風 / Manual 吹氣 ================= */
+let mode = 'auto';
+const modeEl = document.getElementById('mode'), meter = document.getElementById('meter'), meterBar = meter.firstChild;
+function setMode(m){
+  mode = m;
+  modeEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
+  meter.classList.toggle('on', m === 'manual');
+  if (!started) return;
+  if (m === 'manual') initMic();
+  else { stopMic(); say('自然微風', 2500); }
+}
+modeEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
+  if (!started) start();
+  setMode(b.dataset.m);
+});
+// 微風：大多時候輕輕吹，偶爾一陣稍強的風
+function breeze(t){
+  const slow = nz(t * .11, ph[0] + 3) * .5 + .5, puff = Math.max(0, nz(t * .37, ph[4] + 9));
+  return .12 + .26 * slow + .6 * puff * puff * slow;
 }
 function readMic(){
   if (!an) return 0;
@@ -435,16 +483,14 @@ function readMic(){
 
 /* ================= 觸控 ================= */
 let started = false, drag = null, touchGust = 0, touchDir = 1;
-cv.addEventListener('pointerdown', async e => {
-  if (!started){
-    started = true; initAudio();
-    if (ac.state === 'suspended') await ac.resume();
-    hint.classList.add('off');
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) initMic();
-    else say('此瀏覽器不支援麥克風，可以用手指滑過畫面', 6000);
-    C.vx += .9;
-    return;
-  }
+function start(){
+  started = true; initAudio();
+  if (ac.state === 'suspended') ac.resume();
+  hint.classList.add('off');
+  C.vx += .9;
+}
+cv.addEventListener('pointerdown', e => {
+  if (!started){ start(); setMode(mode); return; }
   if (ac && ac.state === 'suspended') ac.resume();
   drag = { x: e.clientX, t: performance.now() };
 });
@@ -523,7 +569,9 @@ function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const t = now / 1000;
-  const target = Math.max(micOK ? readMic() : 0, touchGust);
+  const blow = mode === 'manual' && micOK ? readMic() : 0;
+  meterBar.style.width = (blow * 100) + '%';
+  const target = Math.max(mode === 'auto' && started ? breeze(t) : blow, touchGust);
   wind += (target - wind) * (target > wind ? .35 : .05);
   touchGust *= .9;
   if (micOK && wind > .25 && ++blown === 40) hint.classList.add('off');
