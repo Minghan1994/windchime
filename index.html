@@ -21,11 +21,17 @@
   #season button:focus-visible{outline:2px solid #fff}
   #season svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #season button[aria-pressed=true] svg{stroke:#1a1712}
+  #sound{all:unset;position:fixed;top:calc(env(safe-area-inset-top) + 14px);right:14px;z-index:2;cursor:pointer;
+    display:grid;place-items:center;width:38px;height:38px;border-radius:999px;
+    background:rgba(20,18,14,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  #sound:focus-visible{outline:2px solid #fff}
+  #sound svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
 <div id="hint">Tap to begin</div>
 <div id="season" role="group" aria-label="Season"></div>
+<button id="sound" type="button"></button>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -710,15 +716,33 @@ function breeze(t){
 }
 /* ================= 觸控 ================= */
 let started = false, drag = null, touchGust = 0, touchDir = 1;
+let muted = true;
+const soundBtn = document.getElementById('sound');
+const SPEAKER = '<path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/>';
+function drawSound(){
+  soundBtn.innerHTML = '<svg viewBox="0 0 24 24">' + SPEAKER + (muted
+    ? '<line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>'
+    : '<path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/>') + '</svg>';
+  soundBtn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Mute');
+}
+drawSound();
+function unmute(){
+  if (!ac) initAudio(); else setSession('playback');
+  ac.resume(); muted = false; drawSound();
+}
+function mute(){ muted = true; if (ac) ac.suspend(); drawSound(); }
 function start(){
-  started = true; initAudio();
-  if (ac.state === 'suspended') ac.resume();
+  started = true; unmute();
   hint.classList.add('off');
   C.vx += .9;
 }
+soundBtn.addEventListener('click', () => muted ? (started ? unmute() : start()) : mute());
+// iOS only lets audio start from a tap's end (touchend/click), not from pointerdown
+addEventListener('touchend', () => { if (ac && !muted && ac.state !== 'running') ac.resume(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && !muted) ac.resume(); });
 cv.addEventListener('pointerdown', e => {
   if (!started){ start(); return; }
-  if (ac && ac.state === 'suspended') ac.resume();
+  if (ac && !muted && ac.state !== 'running') ac.resume();
   drag = { x: e.clientX, t: performance.now() };
 });
 cv.addEventListener('pointermove', e => {
