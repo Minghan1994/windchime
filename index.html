@@ -52,26 +52,40 @@ const skyMat = new THREE.ShaderMaterial({
   uniforms: { uTime: { value: 0 }, uSway: { value: 0 }, uWind: { value: 0 }, uSun: { value: 1 },
     uSkyHor: { value: new THREE.Vector3() }, uSkyTop: { value: new THREE.Vector3() }, uCloud: { value: 0 }, uSunAmt: { value: 1 },
     uTree: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uAlt: { value: new THREE.Vector3() }, uAltAmt: { value: 0 },
-    uHi: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uFall: { value: new THREE.Vector4() }, uShape: { value: 0 } },
+    uHi: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uFall: { value: new THREE.Vector4() }, uShape: { value: 0 },
+    uForest: { value: new THREE.Vector4() } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: `
   precision highp float;
   varying vec3 vDir; uniform float uTime, uSway, uWind, uSun;
-  uniform vec3 uSkyHor, uSkyTop, uTree[4], uAlt, uHi; uniform float uCloud, uSunAmt, uAltAmt, uSnow, uShape; uniform vec4 uFall;
+  uniform vec3 uSkyHor, uSkyTop, uTree[4], uAlt, uHi; uniform vec4 uForest; uniform float uCloud, uSunAmt, uAltAmt, uSnow, uShape; uniform vec4 uFall;
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
   float fbm(vec2 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*noise(p); p=p*2.03+vec2(11.3,7.1); a*=.5; } return s; }
-  // Rounded tree crowns: one dome per cell, overlapping neighbours, height in cell units
-  float crowns(float x, float seed){
-    float c=floor(x), h=0.;
+  // Tree crowns along the line, one per cell, heights in cell units. uForest = (kind, density, height, lift)
+  // kind 0 summer: plain domes · 1 sakura: wide, flat-topped umbrellas, gaps between trees
+  // kind 2 maple: taller, fuller crowns · 3 winter: bare crowns (returned in .y) and a few conifers
+  vec2 crowns(float x, float seed){
+    float c=floor(x), h=0., b=0., kind=uForest.x;
     for(int k=-1;k<=1;k++){
       float ci=c+float(k);
-      float cx=ci+.5+(hash(vec2(ci,seed+7.))-.5)*.7, r=.6+.55*hash(vec2(ci,seed));
+      float cx=ci+.5+(hash(vec2(ci,seed+7.))-.5)*.7, r=(.6+.55*hash(vec2(ci,seed)))*(kind>.5 && kind<1.5 ? 1.3 : 1.);
       float q=(x-cx)/r;
-      if(q*q<1.) h=max(h, sqrt(1.-q*q)*r*(.75+.5*hash(vec2(ci,seed+3.))));
+      if(q*q>=1.) continue;
+      float hh=r*(.75+.5*hash(vec2(ci,seed+3.)))*uForest.z;
+      if(hash(vec2(ci,seed+21.))>uForest.y) hh*=.3;          // a gap: only low shrubs here
+      float dome=sqrt(1.-q*q);
+      if(kind>2.5){
+        float a=1.-abs(q);
+        if(hash(vec2(ci,seed+13.))<uAltAmt) h=max(h, a*hh*1.6*(.82+.18*fract(a*4.)));   // conifer, in tiers
+        else b=max(b, dome*hh*1.25);
+      }
+      else if(kind>1.5) h=max(h, pow(dome,.7)*hh);
+      else if(kind>.5) h=max(h, pow(dome,.45)*hh);
+      else h=max(h, dome*hh);
     }
-    return h;
+    return vec2(h,b);
   }
   void main(){
     vec3 d=normalize(vDir);
@@ -97,22 +111,32 @@ const skyMat = new THREE.ShaderMaterial({
       float rise = i==2? .16 : i==3? .55 : 0.;
       float sw=uWind*.012*sin(uSway+fi*2.+az*6.)*fi;
       float cx=az*cf+fi*17.3+sw*cf*.25;
+      float kind=uForest.x;
       float h=base+amp*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)*1.4
-             +(crowns(cx,fi*5.1)+.35*crowns(cx*1.9+3.,fi*5.1+2.)-.8)/cf*1.3
-             +.012*(noise(vec2(az*cf*6., fi))-.5)
-             +rise*smoothstep(.12,.75,abs(az+.06*(fi-2.)));
+             +uForest.w*(.4+fi*.3)                                  // taller or lower trees overall
+             +rise*(kind>2.5? .3 : 1.)*smoothstep(.12,.75,abs(az+.06*(fi-2.)));
+      vec2 c1=crowns(cx,fi*5.1), c2=crowns(cx*1.9+3.,fi*5.1+2.);
+      float hb=h+(c1.y+.35*c2.y-.8)/cf*1.3;                         // bare winter crowns
+      h+=(c1.x+.35*c2.x-.8)/cf*1.3+.012*(noise(vec2(az*cf*6., fi))-.5);
       float blur=mix(.01,.045,fi/3.);
       float m=smoothstep(h+blur,h-blur,el);
       float tex=fbm(vec2(az*fr*3.+sw*8., el*16.+fi*5.));
       vec3 tc=uTree[i];
       // some crowns take a second colour (green among blossoms, yellow among red maples)
-      float alt=uAltAmt*step(.5,fi)*smoothstep(.4,.7,noise(vec2(cx*.45,fi*5.1+11.)));
+      float alt=uAltAmt*step(.5,fi)*step(kind,2.5)*smoothstep(.4,.7,noise(vec2(cx*.45,fi*5.1+11.)));
       tc=mix(tc, uAlt*dot(tc,vec3(.333))/max(dot(uAlt,vec3(.333)),.01), alt);
       vec3 t=tc*(.45+1.2*tex);
       t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
       t=mix(t, t+uHi*.5, smoothstep(.55,.8,tex)*step(.5,fi)*.5);
-      // snow resting on the top of each crown, and in patches below
       float cap=smoothstep(h-.02-.05*tex/cf*6.,h-.004,el)+smoothstep(.62,.72,tex)*.6;
+      // bare branches: a see-through haze of fine twigs, brown-grey, fading with distance
+      if(kind>2.5){
+        float tw=noise(vec2(az*cf*9.,el*cf*7.))*.6+noise(vec2(az*cf*23.,el*cf*17.))*.4;
+        float bm=smoothstep(hb+blur,hb-blur,el)*smoothstep(.3,.75,tw)*.75*(1.-m);
+        vec3 bc=mix(vec3(.24,.2,.18), uTree[0], (1.-fi/3.)*.7)*(.8+.4*tex);
+        col=mix(col,bc,bm);
+      }
+      // snow resting on the top of each crown, and in patches below
       t=mix(t, vec3(.92,.95,1.02)*(.55+.45*tex)*(1.-fi*.12), uSnow*clamp(cap,0.,1.));
       col=mix(col,t,m);
     }
@@ -278,23 +302,37 @@ const artLoaded = Promise.all(Object.entries(ART).flatMap(([k, a]) => a.names.ma
   return im.decode().catch(() => {});
 })));
 
+// audio nodes (created on first tap); declared here because setSeason touches them
+let ac = null, out = null, verb = null, rustle = null, gustG = null, gustF = null, cicadaBus = null, noiseBuf = null;
 const SEASONS = {
   spring: { name: 'Spring', sky: [[.66, .74, .86], [.22, .40, .74]], cloud: .03, sun: .9,
     trees: [[.60, .52, .60], [.70, .38, .48], [.60, .26, .36], [.26, .10, .14]], alt: [.24, .38, .16], altAmt: .3, hi: [1.15, .78, .88], snow: 0,
     fall: [1, .78, .85, .7], shape: 1, hemi: [0xeee4ff, 0x4a3a3e, 1.15], sunL: [0xfff2ea, 3.0],
-    glass: [222, 128, 156], rim: [200, 70, 110], wash: [205, 110, 140], crickets: 0, birds: 1 },
+    forest: [1, .78, .62, -.03],
+    glass: [222, 128, 156], rim: [200, 70, 110], wash: [205, 110, 140],
+    // birds chatty and loud, one faint cricket; gentle steady breeze
+    crickets: 1, birds: 1, birdGap: .45, birdVol: 1.4, cicadas: 0, rustle: .8, gust: .3, breeze: [.12, .24, .45, 1] },
   summer: { name: 'Summer', sky: [[.50, .68, .88], [.07, .22, .62]], cloud: 0, sun: 1,
     trees: [[.30, .44, .50], [.13, .29, .17], [.06, .18, .06], [.022, .075, .028]], alt: [0, 0, 0], altAmt: 0, hi: [.5, .62, .22], snow: 0,
     fall: [1, 1, 1, 0], shape: 0, hemi: [0xd6e8ff, 0x34452a, 1.1], sunL: [0xfff0d6, 3.2],
-    glass: [62, 140, 176], rim: [40, 86, 170], wash: [60, 110, 170], crickets: 3, birds: .8 },
+    forest: [0, 1, 1, 0],
+    glass: [62, 140, 176], rim: [40, 86, 170], wash: [60, 110, 170],
+    // loud cicadas; still, hot air with the odd puff
+    crickets: 1, birds: .5, birdGap: 1, birdVol: .8, cicadas: 3, rustle: 1, gust: .3, breeze: [.08, .22, .6, .85] },
   autumn: { name: 'Autumn', sky: [[.60, .70, .86], [.08, .25, .62]], cloud: -.04, sun: 1,
     trees: [[.46, .40, .42], [.50, .12, .04], [.44, .07, .025], [.13, .022, .01]], alt: [.46, .30, .04], altAmt: .3, hi: [.95, .45, .1], snow: 0,
     fall: [.85, .32, .1, .3], shape: 1, hemi: [0xffe8d2, 0x4a2e18, 1.05], sunL: [0xffd8a6, 3.0],
-    glass: [196, 98, 46], rim: [160, 50, 30], wash: [190, 100, 50], crickets: 4, birds: .4 },
+    forest: [2, 1, 1.3, .02],
+    glass: [196, 98, 46], rim: [160, 50, 30], wash: [190, 100, 50],
+    // autumn insects, a few faint birds, dry leaves; livelier breeze
+    crickets: 4, birds: .35, birdGap: 1.3, birdVol: .6, cicadas: 0, rustle: 1.3, gust: .5, breeze: [.14, .28, .7, 1.15] },
   winter: { name: 'Winter', sky: [[.78, .81, .86], [.46, .55, .68]], cloud: .14, sun: .25,
-    trees: [[.62, .66, .72], [.34, .40, .44], [.13, .18, .19], [.04, .065, .06]], alt: [0, 0, 0], altAmt: 0, hi: [.3, .35, .4], snow: 1,
+    trees: [[.62, .66, .72], [.34, .40, .44], [.13, .18, .19], [.04, .065, .06]], alt: [0, 0, 0], altAmt: .12, hi: [.3, .35, .4], snow: 1,
     fall: [1, 1, 1, .9], shape: 0, hemi: [0xe6eeff, 0x8a94a0, 1.35], sunL: [0xe8f0ff, 1.8],
-    glass: [54, 80, 142], rim: [30, 50, 110], wash: [80, 100, 150], crickets: 0, birds: .15 }
+    forest: [3, .85, .95, -.045],
+    glass: [54, 80, 142], rim: [30, 50, 110], wash: [80, 100, 150],
+    // nearly silent; calm spells broken by strong gusts you can hear
+    crickets: 0, birds: .1, birdGap: 2, birdVol: .6, cicadas: 0, rustle: .25, gust: 1.6, breeze: [.03, .16, 1, 1.3] }
 };
 let S = SEASONS.summer;
 // Lucide icons (ISC): flower-2, fish, leaf, snowflake
@@ -317,6 +355,8 @@ function setSeason(k){
   S.trees.forEach((c, i) => v3(u.uTree.value[i], c));
   v3(u.uAlt.value, S.alt); u.uAltAmt.value = S.altAmt; v3(u.uHi.value, S.hi);
   u.uSnow.value = S.snow; u.uFall.value.set(...S.fall); u.uShape.value = S.shape;
+  u.uForest.value.set(...S.forest);
+  if (cicadaBus) cicadaBus.gain.setTargetAtTime(S.cicadas ? .35 : 0, ac.currentTime, .6);
   hemi.color.set(S.hemi[0]); hemi.groundColor.set(S.hemi[1]); hemi.intensity = S.hemi[2];
   sun.color.set(S.sunL[0]); sun.intensity = S.sunL[1];
   drawPaint(S); drawPaper(S); buildEnv();
@@ -492,7 +532,6 @@ function resize(){
 addEventListener('resize', resize); resize();
 
 /* ================= 聲音 ================= */
-let ac = null, out = null, verb = null, rustle = null;
 function initAudio(){
   setSession('playback');
   ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -511,7 +550,15 @@ function initAudio(){
   const hp = ac.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200;
   rustle = ac.createGain(); rustle.gain.value = 0;
   ns.connect(bp); bp.connect(hp); hp.connect(rustle); rustle.connect(comp); ns.start();
+  // low wind noise, loud only in strong gusts (winter)
+  noiseBuf = nb;
+  const ws = ac.createBufferSource(); ws.buffer = nb; ws.loop = true;
+  gustF = ac.createBiquadFilter(); gustF.type = 'bandpass'; gustF.frequency.value = 400; gustF.Q.value = .9;
+  gustG = ac.createGain(); gustG.gain.value = 0;
+  ws.connect(gustF); gustF.connect(gustG); gustG.connect(comp); ws.start(0, 1.3);
   nature = ac.createGain(); nature.gain.value = .05; nature.connect(comp); nature.connect(verb);
+  cicadaBus = ac.createGain(); cicadaBus.gain.value = S.cicadas ? .35 : 0; cicadaBus.connect(comp);
+  [[4300, 97, -.6], [5600, 131, .5], [3700, 83, .1]].forEach(([f, r, p], i) => setTimeout(cicadaSwell, rnd(0, 2500), cicadaVoice(f, r, p), i));
   for (let i = 0; i < 4; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8), i);
   setTimeout(bird, rnd(2000, 6000));
 }
@@ -540,10 +587,38 @@ function cricket(f, pan, idx){
   }
   setTimeout(cricket, rnd(500, 1400) + (Math.random() < .15 ? rnd(2000, 6000) : 0), f, pan, idx);
 }
-// A small bird: a phrase of 2–6 quick swept whistles
+// Cicada: noise in a narrow band, buzzing at ~100 Hz
+function cicadaVoice(f, rate, pan){
+  const src = ac.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 3;
+  const am = ac.createGain(); am.gain.value = .5;
+  const lfo = ac.createOscillator(), lg = ac.createGain(); lfo.frequency.value = rate; lg.gain.value = .5;
+  lfo.connect(lg); lg.connect(am.gain);
+  const env = ac.createGain(); env.gain.value = 0;
+  src.connect(bp); bp.connect(am); am.connect(env);
+  if (ac.createStereoPanner){ const p = ac.createStereoPanner(); p.pan.value = pan; env.connect(p); p.connect(cicadaBus); }
+  else env.connect(cicadaBus);
+  src.start(0, rnd(0, 2)); lfo.start();
+  return env;
+}
+// long swells: rise, hold the drone, fade, pause
+function cicadaSwell(env, idx){
+  const now = ac.currentTime; let next = rnd(2, 5);
+  if (ac.state === 'running' && idx < S.cicadas){
+    const up = rnd(1.5, 3), hold = rnd(4, 10), down = rnd(1.5, 3), lvl = rnd(.6, 1);
+    env.gain.cancelScheduledValues(now); env.gain.setValueAtTime(env.gain.value, now);
+    env.gain.linearRampToValueAtTime(lvl, now + up);
+    env.gain.setValueAtTime(lvl, now + up + hold);
+    env.gain.linearRampToValueAtTime(0, now + up + hold + down);
+    next = up + hold + down + rnd(.5, 4);
+  }
+  setTimeout(cicadaSwell, next * 1000, env, idx);
+}
+// A small bird: a phrase of quick swept whistles (longer, louder songs in spring)
 function bird(){
   if (ac.state === 'running' && Math.random() < S.birds){
-    const g = panned(rnd(-.9, .9)), base = rnd(2600, 4200), n = 2 + Math.floor(Math.random() * 5), up = Math.random() < .5;
+    const g = panned(rnd(-.9, .9)), base = rnd(2600, 4200), n = 2 + Math.floor(Math.random() * (S.birdVol > 1 ? 8 : 5)), up = Math.random() < .5;
+    g.gain.value = S.birdVol;
     let t = ac.currentTime + .02;
     for (let k = 0; k < n; k++){
       const d = rnd(.05, .14), f0 = base * rnd(.9, 1.1), f1 = f0 * (up ? rnd(1.2, 1.6) : rnd(.6, .85));
@@ -555,7 +630,7 @@ function bird(){
       t += d + rnd(.03, .12);
     }
   }
-  setTimeout(bird, rnd(4000, 14000));
+  setTimeout(bird, rnd(4000, 14000) * S.birdGap);
 }
 // 玻璃的「叮鈴」：高音、非諧和泛音、每個泛音有兩個略微失諧的成分產生顫音
 const PART = [[1, 1, 1.7], [2.38, .5, 1.0], [4.07, .22, .5], [6.21, .1, .25], [8.9, .05, .12]];
@@ -598,8 +673,9 @@ function setSession(type){ if (navigator.audioSession){ try{ navigator.audioSess
 
 // 微風：大多時候輕輕吹，偶爾一陣稍強的風
 function breeze(t){
+  const [b, sl, pf, rate] = S.breeze; t *= rate;
   const slow = nz(t * .11, ph[0] + 3) * .5 + .5, puff = Math.max(0, nz(t * .37, ph[4] + 9));
-  return .12 + .26 * slow + .6 * puff * puff * slow;
+  return Math.min(1, b + sl * slow + pf * puff * puff * slow);
 }
 /* ================= 觸控 ================= */
 let started = false, drag = null, touchGust = 0, touchDir = 1;
@@ -694,7 +770,8 @@ function frame(now){
   touchGust *= .9;
   for (let i = 0; i < 6; i++) step(dt / 6, t + i * dt / 6);
   sway += dt * (.5 + wind * 5);
-  if (rustle) rustle.gain.value += ((.006 + wind * .05) - rustle.gain.value) * .1;
+  if (rustle) rustle.gain.value += ((.006 + wind * .05) * S.rustle - rustle.gain.value) * .1;
+  if (gustG){ gustG.gain.value += (S.gust * .9 * Math.pow(wind, 1.6) - gustG.gain.value) * .08; gustF.frequency.value = 300 + 600 * wind; }
 
   domeG.rotation.set(-G.z, 0, G.x);
   domeG.updateMatrixWorld();
