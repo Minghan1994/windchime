@@ -227,8 +227,15 @@ function drawPaper(S){
   paperTex.needsUpdate = true;
 }
 
+// Small seeded PRNG, so each season's glass is painted the same way every time
+function seeded(str){
+  let a = [...str].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 2654435761), 1779033703);
+  return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = (t + Math.imul(t ^ t >>> 7, 61 | t)) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
 function drawPaint(S){
   const g = paintTex.image.getContext('2d'), w = 1024, h = 512, c = S.glass;
+  const rand = seeded('windchime-' + S.key), rnd = (a, b) => a + rand() * (b - a);   // fixed layout per season
   g.setTransform(2, 0, 0, 2, 0, 0);          // canvas is 2x for sharper motifs
   g.clearRect(0, 0, w, h);
   // 頂端實色、往下漸漸變透明（貼圖 y=0 是風鈴頂端）
@@ -243,7 +250,7 @@ function drawPaint(S){
   // 手工吹製的玻璃：顏色有一點不均勻
   for (let i = 0; i < 260; i++){
     const y = rnd(0, h * .45), x = rnd(0, w);
-    g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : c.map(v => v * .35 | 0).join(',')},${rnd(.015, .05) * (1 - y / (h * .45))})`;
+    g.fillStyle = `rgba(${rand() < .5 ? '255,255,255' : c.map(v => v * .35 | 0).join(',')},${rnd(.015, .05) * (1 - y / (h * .45))})`;
     g.beginPath(); g.ellipse(x, y, rnd(20, 70), rnd(6, 18), 0, 0, 7); g.fill();
   }
   // motif placed around the dome, x wraps across the seam
@@ -257,7 +264,8 @@ function drawPaint(S){
   // every motif from the season's sheet once, shuffled; the star motif is drawn large
   const set = ART[S.key], imgs = set.names.map(n => ART_IMG[S.key + '/' + n]);
   if (imgs.every(im => im.complete && im.naturalWidth)){
-    const star = set.names.indexOf(set.star), rest = imgs.filter((_, i) => i !== star).sort(() => Math.random() - .5);
+    const star = set.names.indexOf(set.star), rest = imgs.filter((_, i) => i !== star);
+    for (let i = rest.length - 1; i > 0; i--){ const j = Math.floor(rand() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
     g.globalAlpha = .94;
     // star first, large, in the middle of the side facing the camera (texture x = w/2)
     const x0 = w / 2, R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
