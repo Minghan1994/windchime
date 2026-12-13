@@ -14,29 +14,17 @@
     text-align:center;color:#fff;opacity:.8;font:15px/1.4 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;
     letter-spacing:.1em;text-shadow:0 1px 8px rgba(0,0,0,.55);transition:opacity 1.2s ease;pointer-events:none}
   #hint.off{opacity:0}
-  #mode{position:fixed;top:calc(env(safe-area-inset-top) + 14px);right:14px;z-index:2;display:flex;padding:3px;gap:2px;
-    border-radius:999px;background:rgba(20,18,14,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
-    font:13px/1 -apple-system,"PingFang TC","Noto Sans TC",sans-serif;letter-spacing:.06em}
-  #mode button{all:unset;cursor:pointer;display:grid;place-items:center;width:38px;height:32px;border-radius:999px;color:rgba(255,255,255,.75)}
-  #mode svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-  #mode button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1a1712}
-  #mode button:focus-visible{outline:2px solid #fff}
   #season{position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:14px;z-index:2;display:flex;padding:3px;gap:2px;
     border-radius:999px;background:rgba(20,18,14,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
   #season button{all:unset;cursor:pointer;display:grid;place-items:center;width:38px;height:32px;border-radius:999px;opacity:.7}
   #season button[aria-pressed=true]{background:rgba(255,255,255,.88);opacity:1}
   #season button:focus-visible{outline:2px solid #fff}
-  #season img{width:24px;height:24px;object-fit:contain}
-  #meter{position:fixed;top:calc(env(safe-area-inset-top) + 56px);right:22px;width:90px;height:3px;border-radius:2px;
-    background:rgba(255,255,255,.2);overflow:hidden;opacity:0;transition:opacity .4s}
-  #meter.on{opacity:1}
-  #meter i{display:block;height:100%;width:0;background:#fff}
+  #season svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  #season button[aria-pressed=true] svg{stroke:#1a1712}
 </style>
 </head>
 <body>
 <div id="hint">Tap to begin</div>
-<div id="mode" role="group" aria-label="Mode"><button data-m="auto" aria-pressed="true" aria-label="Auto: gentle breeze" title="Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg></button><button data-m="manual" aria-pressed="false" aria-label="Manual: blow into the mic" title="Manual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></button></div>
-<div id="meter" aria-hidden="true"><i></i></div>
 <div id="season" role="group" aria-label="Season"></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
@@ -279,10 +267,10 @@ function drawPaint(S){
 
 /* ================= 季節圖案（使用者提供的圖，art/<season>/<name>.webp） ================= */
 const ART = {
-  spring: { icon: 'flower', star: 'flower', starSize: 1.85, names: ['branch', 'flower', 'petals', 'lantern', 'bird', 'wind', 'dango', 'pond'] },
-  summer: { icon: 'goldfish', star: 'goldfish', starSize: 1.85, names: ['goldfish', 'calico', 'purple', 'blue', 'watermelon', 'fan', 'hibiscus', 'sunflower'] },
-  autumn: { icon: 'maple', star: 'maple', starSize: 1.85, names: ['maple', 'ginkgo', 'acorn', 'persimmon', 'berries', 'leaves', 'mushrooms', 'orangemaple'] },
-  winter: { icon: 'snowflake', star: 'snowman', starSize: 1.85, names: ['snowman', 'snowflake', 'mittens', 'tree', 'house', 'holly', 'mountains', 'branch'] }
+  spring: { star: 'flower', starSize: 1.85, names: ['branch', 'flower', 'petals', 'lantern', 'bird', 'wind', 'dango', 'pond'] },
+  summer: { star: 'goldfish', starSize: 1.85, names: ['goldfish', 'calico', 'purple', 'blue', 'watermelon', 'fan', 'hibiscus', 'sunflower'] },
+  autumn: { star: 'maple', starSize: 1.85, names: ['maple', 'ginkgo', 'acorn', 'persimmon', 'berries', 'leaves', 'mushrooms', 'orangemaple'] },
+  winter: { star: 'snowman', starSize: 1.85, names: ['snowman', 'snowflake', 'mittens', 'tree', 'house', 'holly', 'mountains', 'branch'] }
 };
 const ART_IMG = {};
 const artLoaded = Promise.all(Object.entries(ART).flatMap(([k, a]) => a.names.map(n => {
@@ -309,9 +297,16 @@ const SEASONS = {
     glass: [54, 80, 142], rim: [30, 50, 110], wash: [80, 100, 150], crickets: 0, birds: .15 }
 };
 let S = SEASONS.summer;
+// Lucide icons (ISC): flower-2, fish, leaf, snowflake
+const ICONS = {
+  spring: '<path d="M12 5a3 3 0 1 1 3 3m-3-3a3 3 0 1 0-3 3m3-3v1M9 8a3 3 0 1 0 3 3M9 8h1m5 0a3 3 0 1 1-3 3m3-3h-1m-2 3v-1"/><circle cx="12" cy="8" r="2"/><path d="M12 10v12"/><path d="M12 22c4.2 0 7-1.667 7-5-4.2 0-7 1.667-7 5Z"/><path d="M12 22c-4.2 0-7-1.667-7-5 4.2 0 7 1.667 7 5Z"/>',
+  summer: '<path d="M6.5 12c.94-3.46 4.94-6 8.5-6 3.56 0 6.06 2.54 7 6-.94 3.47-3.44 6-7 6s-7.56-2.53-8.5-6Z"/><path d="M18 12v.5"/><path d="M16 17.93a9.77 9.77 0 0 1 0-11.86"/><path d="M7 10.67C7 8 5.58 5.97 2.73 5.5c-1 1.5-1 5 .23 6.5-1.24 1.5-1.24 5-.23 6.5C5.58 18.03 7 16 7 13.33"/><path d="M10.46 7.26C10.2 5.88 9.17 4.24 8 3h5.8a2 2 0 0 1 1.98 1.67l.23 1.4"/><path d="m16.01 17.93-.23 1.4A2 2 0 0 1 13.8 21H9.5a5.96 5.96 0 0 0 1.49-3.98"/>',
+  autumn: '<path d="M11 20a10 10 0 0 0 10-10 25.9 25.9 0 0 0-1.04-7.281 1 1 0 0 0-1.755-.325C15.833 5.5 13 5.5 9.8 6.1A7 7 0 0 0 11 20"/><path d="M2 21a5 5 0 0 1 2.911-4.544C7.613 15.212 8.351 15.24 11 13"/>',
+  winter: '<path d="m10 20-1.25-2.5L6 18"/><path d="M10 4 8.75 6.5 6 6"/><path d="m14 20 1.25-2.5L18 18"/><path d="m14 4 1.25 2.5L18 6"/><path d="m17 21-3-6h-4"/><path d="m17 3-3 6 1.5 3"/><path d="M2 12h6.5L10 9"/><path d="m20 10-1.5 2 1.5 2"/><path d="M22 12h-6.5L14 15"/><path d="m4 10 1.5 2L4 14"/><path d="m7 21 3-6-1.5-3"/><path d="m7 3 3 6h4"/>'
+};
 const seasonEl = document.getElementById('season');
 seasonEl.innerHTML = Object.keys(SEASONS).map(k =>
-  `<button data-s="${k}" aria-pressed="false" aria-label="${SEASONS[k].name}" title="${SEASONS[k].name}"><img src="art/${k}/${ART[k].icon}.webp" alt=""></button>`).join('');
+  `<button data-s="${k}" aria-pressed="false" aria-label="${SEASONS[k].name}" title="${SEASONS[k].name}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg></button>`).join('');
 function setSeason(k){
   S = SEASONS[k]; S.key = k;
   try{ localStorage.setItem('windchime-season', k); }catch(e){}
@@ -598,62 +593,14 @@ function strike(vel, side){
   ns.connect(hp); hp.connect(ng); ng.connect(bus); ns.start(now);
 }
 
-// iOS: 'playback' plays through the silent switch; 'play-and-record' is needed while the mic is open
+// iOS: 'playback' plays through the silent switch
 function setSession(type){ if (navigator.audioSession){ try{ navigator.audioSession.type = type; }catch(e){} } }
 
-/* ================= 麥克風：偵測吹氣 ================= */
-let an = null, buf = null, floor = .01, micOK = false, blown = 0, stream = null;
-async function initMic(){
-  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)){ say('This browser can’t use the mic. Swipe to make wind.', 6000); return; }
-  try{
-    setSession('play-and-record');
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-    if (mode !== 'manual'){ stopMic(); return; }
-    if (ac.state === 'suspended') await ac.resume();
-    const src = ac.createMediaStreamSource(stream);
-    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
-    an = ac.createAnalyser(); an.fftSize = 1024; buf = new Float32Array(an.fftSize);
-    const mute = ac.createGain(); mute.gain.value = 0;
-    src.connect(lp); lp.connect(an); an.connect(mute); mute.connect(ac.destination);   // Safari only runs nodes that reach the output
-    floor = .01; blown = 0; micOK = true; say('Blow gently into the mic');
-  }catch(e){ setSession('playback'); say('Mic unavailable. Swipe to make wind.', 6000); }
-}
-function stopMic(){
-  if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = null; an = null; micOK = false;
-  setSession('playback');
-}
-
-/* ================= 模式：Auto 自然微風 / Manual 吹氣 ================= */
-let mode = 'auto';
-const modeEl = document.getElementById('mode'), meter = document.getElementById('meter'), meterBar = meter.firstChild;
-function setMode(m){
-  mode = m;
-  modeEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === m));
-  meter.classList.toggle('on', m === 'manual');
-  if (!started) return;
-  if (m === 'manual') initMic();
-  else { stopMic(); say('Gentle breeze', 2500); }
-}
-modeEl.addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b || b.dataset.m === mode) return;
-  if (!started) start();
-  setMode(b.dataset.m);
-});
 // 微風：大多時候輕輕吹，偶爾一陣稍強的風
 function breeze(t){
   const slow = nz(t * .11, ph[0] + 3) * .5 + .5, puff = Math.max(0, nz(t * .37, ph[4] + 9));
   return .12 + .26 * slow + .6 * puff * puff * slow;
 }
-function readMic(){
-  if (!an) return 0;
-  an.getFloatTimeDomainData(buf);
-  let s = 0; for (let i = 0; i < buf.length; i++) s += buf[i] * buf[i];
-  const rms = Math.sqrt(s / buf.length);
-  floor += (rms - floor) * (rms < floor ? .2 : .002);
-  return Math.max(0, Math.min(1, (rms - floor * 2.2 - .004) * 9));     // ← 靈敏度：調整 9
-}
-
 /* ================= 觸控 ================= */
 let started = false, drag = null, touchGust = 0, touchDir = 1;
 function start(){
@@ -663,7 +610,7 @@ function start(){
   C.vx += .9;
 }
 cv.addEventListener('pointerdown', e => {
-  if (!started){ start(); setMode(mode); return; }
+  if (!started){ start(); return; }
   if (ac && ac.state === 'suspended') ac.resume();
   drag = { x: e.clientX, t: performance.now() };
 });
@@ -742,12 +689,9 @@ function frame(now){
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - last) / 1000); last = now;
   const t = now / 1000;
-  const blow = mode === 'manual' && micOK ? readMic() : 0;
-  meterBar.style.width = (blow * 100) + '%';
-  const target = Math.max(mode === 'auto' && started ? breeze(t) : blow, touchGust);
+  const target = Math.max(started ? breeze(t) : 0, touchGust);
   wind += (target - wind) * (target > wind ? .35 : .05);
   touchGust *= .9;
-  if (micOK && wind > .25 && ++blown === 40) hint.classList.add('off');
   for (let i = 0; i < 6; i++) step(dt / 6, t + i * dt / 6);
   sway += dt * (.5 + wind * 5);
   if (rustle) rustle.gain.value += ((.006 + wind * .05) - rustle.gain.value) * .1;
