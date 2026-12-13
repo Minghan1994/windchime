@@ -151,12 +151,13 @@ const skyMat = new THREE.ShaderMaterial({
       } else {
         t=mix(t, t+uHi*.5, smoothstep(.55,.8,tex)*step(.5,fi)*.5);
       }
-      float cap=smoothstep(h-.02-.05*tex/cf*6.,h-.004,el)+smoothstep(.62,.72,tex)*.6;
-      // bare branches: a see-through haze of fine twigs, brown-grey, fading with distance
-      if(kind>2.5){
+      float cap=smoothstep(h-.02-.05*tex/cf*6.,h-.004,el)+smoothstep(.62,.72,tex)*(kind>2.5? .2 : .6);
+      // bare woods only in the distance: a smooth grey-violet band with faint twig texture,
+      // never in front of the firs, where a blotchy grey haze read as mush
+      if(kind>2.5 && fi<1.5){
         float tw=noise(vec2(az*cf*9.,el*cf*7.))*.6+noise(vec2(az*cf*23.,el*cf*17.))*.4;
-        float bm=smoothstep(hb+blur,hb-blur,el)*smoothstep(.3,.75,tw)*.75*(1.-m);
-        vec3 bc=mix(vec3(.24,.2,.18), uTree[0], (1.-fi/3.)*.7)*(.8+.4*tex);
+        float bm=smoothstep(hb+blur,hb-blur,el)*(.7+.25*tw)*(1.-m);
+        vec3 bc=mix(vec3(.42,.4,.46), uTree[0], .55-fi*.3);
         col=mix(col,bc,bm);
       }
       // snow resting on the top of each crown, and in patches below
