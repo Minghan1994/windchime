@@ -281,14 +281,82 @@ function drawPaint(S){
       }));
     },
     winter(){
-      xs(6).forEach(x => put(x, h * rnd(.48, .62), rnd(.6, .9), rnd(0, 1), () => {
-        g.strokeStyle = 'rgba(120,168,214,.95)'; g.lineWidth = 8; g.stroke(MOTIF.snow);
-      }));
-      xs(3).forEach(x => put(x, h * .66, .8, rnd(-.3, .3), () => {        // 南天：紅果與綠葉
-        g.fillStyle = 'rgba(86,130,90,.9)'; g.fill(MOTIF.leaf);
-        g.fillStyle = 'rgba(196,58,46,.95)';
-        [[-10, 6], [8, 10], [0, -6]].forEach(([bx, by]) => { g.beginPath(); g.arc(bx, by, 10, 0, 7); g.fill(); });
-      }));
+      // every motif from the winter sheet once, in shuffled order around the dome
+      const C = { cream: '#f4ecdc', blue: '#6f9cc8', dblue: '#5a82ad', red: '#c4553f', green: '#5f8a60', brown: '#7a5a42', yellow: '#f2c45a', orange: '#ec8a2c', ink: '#3a2c24' };
+      const dot = (x, y, r, c) => { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+      const tri = (pts, c) => { g.fillStyle = c; g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
+      const holly = (len, wid) => {                       // spiky leaf along -y
+        const p = new Path2D(), n = 4, side = sg => { for (let k = 1; k < n * 2; k++){ const t = k / (n * 2), w = Math.sin(Math.PI * t) * wid * (k % 2 ? 1 : .55); p.lineTo(sg * w, -t * len); } };
+        p.moveTo(0, 0); side(1); p.lineTo(0, -len); for (let k = n * 2 - 1; k > 0; k--){ const t = k / (n * 2), w = Math.sin(Math.PI * t) * wid * (k % 2 ? 1 : .55); p.lineTo(-w, -t * len); }
+        p.closePath(); return p;
+      };
+      const snowcap = (x0, x1, y, depth) => {             // wavy snow lip
+        g.fillStyle = C.cream; g.beginPath(); g.moveTo(x0, y - depth);
+        g.lineTo(x1, y - depth); g.lineTo(x1, y);
+        const n = 3, dx = (x1 - x0) / n;
+        for (let k = n; k > 0; k--) g.quadraticCurveTo(x0 + (k - .5) * dx, y + depth * .9, x0 + (k - 1) * dx, y);
+        g.closePath(); g.fill();
+      };
+      const art = {
+        snowman(){
+          dot(0, 22, 26, C.cream); dot(0, -12, 18, C.cream);
+          g.fillStyle = C.dblue; g.beginPath(); g.arc(0, -18, 17, Math.PI, 0); g.lineTo(17, -16); g.lineTo(-17, -16); g.fill();
+          dot(9, -36, 6, C.cream);
+          g.fillStyle = C.red; g.beginPath(); g.roundRect(-18, 2, 36, 8, 4); g.fill(); g.beginPath(); g.roundRect(-14, 4, 8, 20, 3); g.fill();
+          dot(-6, -11, 2.6, C.ink); dot(6, -11, 2.6, C.ink);
+          tri([[0, -6], [14, -4], [0, -2]], C.orange);
+          dot(4, 18, 2.6, C.ink); dot(4, 28, 2.6, C.ink);
+        },
+        snowflake(){ g.strokeStyle = C.blue; g.lineWidth = 8; g.stroke(MOTIF.snow); },
+        mittens(){
+          g.strokeStyle = C.red; g.lineWidth = 3; g.beginPath(); g.moveTo(-18, 26); g.quadraticCurveTo(0, 48, 18, 26); g.stroke();
+          for (const sx of [-1, 1]){
+            g.save(); g.translate(sx * 18, -2); g.rotate(sx * .2); g.scale(sx, 1);
+            g.fillStyle = C.red; g.beginPath(); g.roundRect(-13, -26, 26, 40, 13); g.fill();
+            g.beginPath(); g.ellipse(-14, -2, 6, 10, -.5, 0, 7); g.fill();
+            g.fillStyle = C.cream; g.beginPath(); g.roundRect(-14, 12, 28, 11, 5); g.fill();
+            g.strokeStyle = C.cream; g.lineWidth = 2; g.beginPath();
+            for (let a = 0; a < 3; a++){ const c = Math.cos(a * Math.PI / 3) * 6, d = Math.sin(a * Math.PI / 3) * 6; g.moveTo(1 - c, -10 - d); g.lineTo(1 + c, -10 + d); }
+            g.stroke(); g.restore();
+          }
+        },
+        tree(){
+          g.fillStyle = C.brown; g.fillRect(-6, 30, 12, 16);
+          tri([[0, -46], [-22, -14], [22, -14]], C.green); tri([[0, -30], [-30, 6], [30, 6]], C.green); tri([[0, -12], [-38, 32], [38, 32]], C.green);
+          tri([[0, -46], [-11, -30], [11, -30]], C.cream);
+          snowcap(-24, 2, -2, 6); snowcap(6, 32, 18, 6);
+        },
+        house(){
+          dot(20, -40, 6, C.cream); dot(26, -48, 5, C.cream);
+          g.fillStyle = C.brown; g.fillRect(14, -32, 10, 20); g.beginPath(); g.roundRect(-30, -4, 60, 38, 4); g.fill();
+          g.fillStyle = C.brown; g.beginPath(); g.moveTo(-34, -2); g.lineTo(0, -28); g.lineTo(34, -2); g.fill();
+          g.fillStyle = C.cream; g.beginPath(); g.moveTo(-40, 2); g.lineTo(0, -32); g.lineTo(40, 2);
+          g.quadraticCurveTo(30, 10, 22, 2); g.quadraticCurveTo(12, 8, 4, 0); g.quadraticCurveTo(-8, 10, -18, 2); g.quadraticCurveTo(-30, 10, -40, 2); g.fill();
+          g.fillStyle = C.yellow; g.fillRect(-10, 12, 20, 16);
+          g.strokeStyle = C.brown; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 12); g.lineTo(0, 28); g.moveTo(-10, 20); g.lineTo(10, 20); g.stroke();
+        },
+        holly(){
+          g.fillStyle = C.green;
+          g.save(); g.translate(-2, 8); g.rotate(-1.0); g.fill(holly(44, 16)); g.restore();
+          g.save(); g.translate(2, 6); g.rotate(.7); g.fill(holly(48, 17)); g.restore();
+          dot(-4, 14, 9, C.red); dot(13, 20, 9, C.red); dot(2, 30, 9, C.red);
+        },
+        mountains(){
+          tri([[-22, -32], [-50, 30], [6, 30]], C.blue); tri([[18, -16], [-6, 30], [48, 30]], '#8fb3d6');
+          g.save(); g.beginPath(); g.moveTo(-22, -32); g.lineTo(-50, 30); g.lineTo(6, 30); g.closePath(); g.clip(); snowcap(-40, -4, -12, 5); g.restore();
+          g.save(); g.beginPath(); g.moveTo(18, -16); g.lineTo(-6, 30); g.lineTo(48, 30); g.closePath(); g.clip(); snowcap(2, 34, 2, 5); g.restore();
+        },
+        branch(){
+          g.strokeStyle = C.brown; g.lineWidth = 4; g.beginPath();
+          g.moveTo(30, 44); g.lineTo(-20, -14); g.moveTo(10, 20); g.lineTo(28, -20); g.moveTo(-4, 4); g.lineTo(-34, 18); g.stroke();
+          for (const [bx, by] of [[-24, -20], [28, -26], [-36, 16]]){
+            dot(bx - 6, by + 4, 8, C.red); dot(bx + 6, by + 4, 8, C.red);
+            g.fillStyle = C.cream; g.beginPath(); g.ellipse(bx, by - 2, 13, 7, 0, Math.PI, 0); g.fill();
+          }
+        }
+      };
+      const keys = Object.keys(art).sort(() => Math.random() - .5);
+      xs(keys.length).forEach((x, i) => put(x, h * rnd(.54, .58), rnd(.95, 1.05), rnd(-.12, .12), art[keys[i]]));
     }
   })[S.key]();
   // 口緣色線
@@ -324,14 +392,13 @@ const SNOW = (() => {
   }
   return d;
 })();
-const LEAF = 'M-4 10C-30 6-40-14-34-30C-18-28-6-14-4 10ZM4 10C26 4 32-16 24-30C10-26 2-12 4 10Z';
 const MOTIF = {
   sakura: new Path2D([0, 72, 144, 216, 288].map(a => { const m = new DOMMatrix().rotate(a); const p = new Path2D(); p.addPath(new Path2D(PETAL), m); return p; })
     .reduce((acc, p) => (acc.addPath(p), acc), new Path2D())),
   stamens: STAMENS,
   stamenLines: new Path2D(STAMENS.map(([x, y]) => `M0 0L${x.toFixed(1)} ${y.toFixed(1)}`).join('')),
   petal: new Path2D(PETAL), fish: new Path2D(FISH), maple: new Path2D(MAPLE), mapleStem: new Path2D(MAPLE_STEM),
-  snow: new Path2D(SNOW), leaf: new Path2D(LEAF)
+  snow: new Path2D(SNOW)
 };
 const ICONS = {
   spring: `<g fill="#f2a1b3">${SAKURA_SVG}</g><g fill="#fff8ee">${STAMENS.map(([x, y]) => `<circle cx="${x * .75}" cy="${y * .75}" r="4"/>`).join('')}</g>`,
