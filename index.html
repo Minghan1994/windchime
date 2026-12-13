@@ -52,13 +52,14 @@ const skyMat = new THREE.ShaderMaterial({
   uniforms: { uTime: { value: 0 }, uSway: { value: 0 }, uWind: { value: 0 }, uSun: { value: 1 },
     uSkyHor: { value: new THREE.Vector3() }, uSkyTop: { value: new THREE.Vector3() }, uCloud: { value: 0 }, uSunAmt: { value: 1 },
     uTree: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uAlt: { value: new THREE.Vector3() }, uAltAmt: { value: 0 },
-    uHi: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uFall: { value: new THREE.Vector4() }, uShape: { value: 0 },
+    uHi: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uFall: { value: new THREE.Vector4() }, uShape: { value: 0 }, uLayout: { value: new THREE.Vector3(1, 1, 0) },
     uForest: { value: new THREE.Vector4() } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: `
   precision highp float;
   varying vec3 vDir; uniform float uTime, uSway, uWind, uSun;
-  uniform vec3 uSkyHor, uSkyTop, uTree[4], uAlt, uHi; uniform vec4 uForest; uniform float uCloud, uSunAmt, uAltAmt, uSnow, uShape; uniform vec4 uFall;
+  uniform vec3 uSkyHor, uSkyTop, uTree[4], uAlt, uHi; uniform vec4 uForest; uniform vec3 uLayout; uniform float uCloud, uSunAmt, uAltAmt, uSnow, uShape; uniform vec4 uFall;
+  // uLayout: how high the near trees climb on the left and right; height of a mountain behind (autumn)
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
@@ -116,8 +117,9 @@ const skyMat = new THREE.ShaderMaterial({
       float cx=az*cf+fi*17.3+sw*cf*.25;
       float kind=uForest.x;
       float h=base+amp*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)*1.4
+             +(i==0? uLayout.z*(.35+.9*noise(vec2(az*1.3+4.,7.))) : 0.)   // a mountain behind the woods
              +uForest.w*(.4+fi*.3)                                  // taller or lower trees overall
-             +rise*(kind>2.5? .3 : 1.)*smoothstep(.12,.75,abs(az+.06*(fi-2.)));
+             +rise*(az<0.? uLayout.x : uLayout.y)*smoothstep(.12,.75,abs(az+.06*(fi-2.)));   // near trees up each side
       vec2 c1=crowns(cx,fi*5.1), c2=crowns(cx*1.9+3.,fi*5.1+2.);
       float hb=h+(c1.y+.35*c2.y-.8)/cf*1.3;                         // bare winter crowns
       h+=(c1.x+(kind>2.5? 0. : .35)*c2.x-.8)/cf*1.3+.012*(noise(vec2(az*cf*6., fi))-.5);
@@ -312,28 +314,28 @@ const SEASONS = {
   spring: { name: 'Spring', sky: [[.66, .74, .86], [.22, .40, .74]], cloud: .03, sun: .9,
     trees: [[.60, .52, .60], [.70, .38, .48], [.60, .26, .36], [.42, .17, .24]], alt: [.24, .38, .16], altAmt: .3, hi: [1.15, .78, .88], snow: 0,
     fall: [1, .78, .85, .7], shape: 1, hemi: [0xeee4ff, 0x4a3a3e, 1.15], sunL: [0xfff2ea, 3.0],
-    forest: [1, .78, .62, -.03],
+    forest: [1, .78, .62, -.03], layout: [1, 1, 0],
     glass: [222, 128, 156], rim: [200, 70, 110], wash: [205, 110, 140],
     // birds chatty and loud, one faint cricket; gentle steady breeze
     crickets: 1, birds: 1, birdLoops: 5, birdGap: .3, birdVol: 1.4, cicadas: 0, rustle: .8, gust: .3, breeze: [.12, .24, .45, 1] },
   summer: { name: 'Summer', sky: [[.50, .68, .88], [.07, .22, .62]], cloud: 0, sun: 1,
     trees: [[.30, .44, .50], [.13, .29, .17], [.06, .18, .06], [.022, .075, .028]], alt: [0, 0, 0], altAmt: 0, hi: [.5, .62, .22], snow: 0,
     fall: [1, 1, 1, 0], shape: 0, hemi: [0xd6e8ff, 0x34452a, 1.1], sunL: [0xfff0d6, 3.2],
-    forest: [0, 1, 1, 0],
+    forest: [0, 1, 1, 0], layout: [1, 1, 0],
     glass: [62, 140, 176], rim: [40, 86, 170], wash: [60, 110, 170],
     // loud cicadas; still, hot air with the odd puff
     crickets: 1, birds: .5, birdLoops: 1, birdGap: 1, birdVol: .8, cicadas: 2, rustle: 1, gust: .3, breeze: [.08, .22, .6, .85] },
   autumn: { name: 'Autumn', sky: [[.60, .70, .86], [.08, .25, .62]], cloud: -.04, sun: 1,
-    trees: [[.46, .40, .42], [.50, .12, .04], [.44, .07, .025], [.13, .022, .01]], alt: [.46, .30, .04], altAmt: .3, hi: [.95, .45, .1], snow: 0,
+    trees: [[.40, .24, .22], [.50, .12, .04], [.44, .07, .025], [.13, .022, .01]], alt: [.62, .46, .05], altAmt: .55, hi: [1, .62, .12], snow: 0,
     fall: [.85, .32, .1, .3], shape: 1, hemi: [0xffe8d2, 0x4a2e18, 1.05], sunL: [0xffd8a6, 3.0],
-    forest: [2, 1, 1.3, .02],
+    forest: [2, 1, 1.15, -.05], layout: [.5, -.2, .24],   // a lower maple wood below an autumn mountain, more open on the right
     glass: [196, 98, 46], rim: [160, 50, 30], wash: [190, 100, 50],
     // autumn insects, a few faint birds, dry leaves; livelier breeze
     crickets: 4, birds: .35, birdLoops: 1, birdGap: 1.3, birdVol: .6, cicadas: 0, rustle: 1.3, gust: .5, breeze: [.14, .28, .7, 1.15] },
   winter: { name: 'Winter', sky: [[.78, .81, .86], [.46, .55, .68]], cloud: .14, sun: .25,
     trees: [[.62, .66, .72], [.26, .32, .29], [.10, .15, .12], [.03, .06, .04]], alt: [0, 0, 0], altAmt: .12, hi: [.3, .35, .4], snow: 1,
     fall: [1, 1, 1, .9], shape: 0, hemi: [0xe6eeff, 0x8a94a0, 1.35], sunL: [0xe8f0ff, 1.8],
-    forest: [3, .85, .95, -.045],
+    forest: [3, .85, .95, -.045], layout: [.3, .3, 0],
     glass: [54, 80, 142], rim: [30, 50, 110], wash: [80, 100, 150],
     // nearly silent; calm spells broken by strong gusts you can hear
     crickets: 0, birds: .1, birdLoops: 1, birdGap: 2, birdVol: .6, cicadas: 0, rustle: .25, gust: 1.6, breeze: [.03, .16, 1, 1.3] }
@@ -359,7 +361,7 @@ function setSeason(k){
   S.trees.forEach((c, i) => v3(u.uTree.value[i], c));
   v3(u.uAlt.value, S.alt); u.uAltAmt.value = S.altAmt; v3(u.uHi.value, S.hi);
   u.uSnow.value = S.snow; u.uFall.value.set(...S.fall); u.uShape.value = S.shape;
-  u.uForest.value.set(...S.forest);
+  u.uForest.value.set(...S.forest); v3(u.uLayout.value, S.layout);
   if (cicadaBus) cicadaBus.gain.setTargetAtTime(S.cicadas ? .35 : 0, ac.currentTime, .6);
   hemi.color.set(S.hemi[0]); hemi.groundColor.set(S.hemi[1]); hemi.intensity = S.hemi[2];
   sun.color.set(S.sunL[0]); sun.intensity = S.sunL[1];
