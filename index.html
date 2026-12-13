@@ -247,20 +247,22 @@ function drawPaint(S){
     g.beginPath(); g.ellipse(x, y, rnd(20, 70), rnd(6, 18), 0, 0, 7); g.fill();
   }
   // motif placed around the dome, x wraps across the seam
+  // the dome's UVs mirror the texture when seen from outside, so images are drawn flipped to read the right way round
   const put = (x, y, sc, rot, img) => {
     const k = 100 * sc / Math.max(img.naturalWidth, img.naturalHeight), iw = img.naturalWidth * k, ih = img.naturalHeight * k;
-    for (const dx of [0, -w, w]){ g.save(); g.translate(x + dx, y); g.rotate(rot); g.drawImage(img, -iw / 2, -ih / 2, iw, ih); g.restore(); }
+    for (const dx of [0, -w, w]){ g.save(); g.translate(x + dx, y); g.rotate(rot); g.scale(-1, 1); g.drawImage(img, -iw / 2, -ih / 2, iw, ih); g.restore(); }
   };
   // random height for a motif of scale sc: stays below the tinted top and above the rim
   const ys = sc => h * rnd(.42 + .1 * sc, .9 - .1 * sc);
-  const xs = n => { const o = rnd(0, w); return Array.from({ length: n }, (_, i) => (o + (i + rnd(-.1, .1)) * w / n) % w); };
   // every motif from the season's sheet once, shuffled; the star motif is drawn large
   const set = ART[S.key], imgs = set.names.map(n => ART_IMG[S.key + '/' + n]);
   if (imgs.every(im => im.complete && im.naturalWidth)){
-    const order = set.names.map((n, i) => i).sort(() => Math.random() - .5);
+    const star = set.names.indexOf(set.star), rest = imgs.filter((_, i) => i !== star).sort(() => Math.random() - .5);
     g.globalAlpha = .94;
-    xs(order.length).forEach((x, i, _, sc = set.names[order[i]] === set.star ? set.starSize : rnd(.72, 1.05)) =>
-      put(x, ys(sc), sc, rnd(-.15, .15), imgs[order[i]]));
+    // star first; texture x = w/2 faces the camera, so `front` pins it to the middle of the glass
+    const x0 = set.front ? w / 2 : rnd(0, w), R = 50 * set.starSize + 30, gap = (w - 2 * R) / rest.length;
+    put(x0, set.front ? h * .64 : ys(set.starSize), set.starSize, rnd(-.08, .08), imgs[star]);
+    rest.forEach((img, i, _, sc = rnd(.72, 1.05)) => put((x0 + R + (i + .5 + rnd(-.1, .1)) * gap) % w, ys(sc), sc, rnd(-.15, .15), img));
     g.globalAlpha = 1;
   }
   // 口緣色線
@@ -271,7 +273,7 @@ function drawPaint(S){
 /* ================= 季節圖案（使用者提供的圖，art/<season>/<name>.webp） ================= */
 const ART = {
   spring: { icon: 'flower', star: 'flower', starSize: 1.4, names: ['branch', 'flower', 'petals', 'lantern', 'bird', 'wind', 'dango', 'pond'] },
-  summer: { icon: 'goldfish', star: 'goldfish', starSize: 1.4, names: ['goldfish', 'calico', 'purple', 'blue', 'watermelon', 'fan', 'hibiscus', 'sunflower'] },
+  summer: { icon: 'goldfish', star: 'goldfish', starSize: 1.85, front: true, names: ['goldfish', 'calico', 'purple', 'blue', 'watermelon', 'fan', 'hibiscus', 'sunflower'] },
   autumn: { icon: 'maple', star: 'maple', starSize: 1.4, names: ['maple', 'ginkgo', 'acorn', 'persimmon', 'berries', 'leaves', 'mushrooms', 'orangemaple'] },
   winter: { icon: 'snowflake', star: 'snowman', starSize: 1.6, names: ['snowman', 'snowflake', 'mittens', 'tree', 'house', 'holly', 'mountains', 'branch'] }
 };
@@ -380,6 +382,11 @@ const paint = new THREE.Mesh(domeGeo, new THREE.MeshStandardMaterial({
   map: paintTex, transparent: true, roughness: .12, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.1
 }));
 paint.position.y = -LT; paint.scale.setScalar(1.004); paint.renderOrder = 2; domeG.add(paint);
+// motifs on the far side are seen through the glass: draw them fainter so the near side reads clearly
+paint.material.side = THREE.FrontSide;
+const paintBack = new THREE.Mesh(domeGeo, paint.material.clone());
+paintBack.material.side = THREE.BackSide; paintBack.material.opacity = .4;
+paintBack.position.y = -LT; paintBack.scale.setScalar(1.004); paintBack.renderOrder = 1; domeG.add(paintBack);
 const knot = new THREE.Mesh(new THREE.SphereGeometry(.05, 12, 8), strMat);
 knot.position.y = -LT + .02; domeG.add(knot);
 
