@@ -356,7 +356,8 @@ function drawPaint(S){
         }
       };
       const keys = Object.keys(art).sort(() => Math.random() - .5);
-      xs(keys.length).forEach((x, i) => put(x, h * rnd(.54, .58), rnd(.95, 1.05), rnd(-.12, .12), art[keys[i]]));
+      const size = { snowman: 1.6, tree: rnd(1, 1.15), house: rnd(.95, 1.1) };       // snowman is the star; the rest vary
+      xs(keys.length).forEach((x, i) => put(x, h * rnd(.54, .58), size[keys[i]] || rnd(.72, 1), rnd(-.12, .12), art[keys[i]]));
     }
   })[S.key]();
   // 口緣色線
