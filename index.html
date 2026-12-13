@@ -124,6 +124,9 @@ const skyMat = new THREE.ShaderMaterial({
       vec2 c1=crowns(cx,fi*5.1), c2=crowns(cx*1.9+3.,fi*5.1+2.);
       float hb=h+(c1.y+.35*c2.y-.8)/cf*1.3;                         // bare winter crowns
       h+=(c1.x+(kind>2.5? 0. : .35)*c2.x-.8)/cf*1.3+.012*(noise(vec2(az*cf*6., fi))-.5);
+      // broad-leaved crowns: a ragged edge of leaf clumps and small gaps, not a smooth outline
+      if(kind<.5 || (kind>1.5 && kind<2.5))
+        h+=(noise(vec2(az*cf*9., el*cf*9.))*.65+noise(vec2(az*cf*22., el*cf*22.))*.35-.5)*.9/cf;
       float blur=mix(.01,.045,fi/3.);
       float m=smoothstep(h+blur,h-blur,el);
       float tex=fbm(vec2(az*fr*3.+sw*8., el*16.+fi*5.));
