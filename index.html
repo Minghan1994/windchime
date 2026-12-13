@@ -21,6 +21,12 @@
   #mode svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   #mode button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#1a1712}
   #mode button:focus-visible{outline:2px solid #fff}
+  #season{position:fixed;top:calc(env(safe-area-inset-top) + 14px);left:14px;z-index:2;display:flex;padding:3px;gap:2px;
+    border-radius:999px;background:rgba(20,18,14,.35);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+  #season button{all:unset;cursor:pointer;display:grid;place-items:center;width:38px;height:32px;border-radius:999px;opacity:.7}
+  #season button[aria-pressed=true]{background:rgba(255,255,255,.88);opacity:1}
+  #season button:focus-visible{outline:2px solid #fff}
+  #season svg{width:22px;height:22px}
   #meter{position:fixed;top:calc(env(safe-area-inset-top) + 56px);right:22px;width:90px;height:3px;border-radius:2px;
     background:rgba(255,255,255,.2);overflow:hidden;opacity:0;transition:opacity .4s}
   #meter.on{opacity:1}
@@ -31,6 +37,7 @@
 <div id="hint">Tap to begin</div>
 <div id="mode" role="group" aria-label="Mode"><button data-m="auto" aria-pressed="true" aria-label="Auto: gentle breeze" title="Auto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg></button><button data-m="manual" aria-pressed="false" aria-label="Manual: blow into the mic" title="Manual"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></button></div>
 <div id="meter" aria-hidden="true"><i></i></div>
+<div id="season" role="group" aria-label="Season"></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
@@ -54,11 +61,15 @@ const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 2000);
 /* ================= 天空與樹林（失焦的遠景） ================= */
 const skyMat = new THREE.ShaderMaterial({
   side: THREE.BackSide, depthWrite: false,
-  uniforms: { uTime: { value: 0 }, uSway: { value: 0 }, uWind: { value: 0 }, uSun: { value: 1 } },
+  uniforms: { uTime: { value: 0 }, uSway: { value: 0 }, uWind: { value: 0 }, uSun: { value: 1 },
+    uSkyHor: { value: new THREE.Vector3() }, uSkyTop: { value: new THREE.Vector3() }, uCloud: { value: 0 }, uSunAmt: { value: 1 },
+    uTree: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uAlt: { value: new THREE.Vector3() }, uAltAmt: { value: 0 },
+    uHi: { value: new THREE.Vector3() }, uSnow: { value: 0 }, uFall: { value: new THREE.Vector4() }, uShape: { value: 0 } },
   vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
   fragmentShader: `
   precision highp float;
   varying vec3 vDir; uniform float uTime, uSway, uWind, uSun;
+  uniform vec3 uSkyHor, uSkyTop, uTree[4], uAlt, uHi; uniform float uCloud, uSunAmt, uAltAmt, uSnow, uShape; uniform vec4 uFall;
   float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
   float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
@@ -77,15 +88,15 @@ const skyMat = new THREE.ShaderMaterial({
   void main(){
     vec3 d=normalize(vDir);
     float az=atan(d.x,-d.z), el=asin(clamp(d.y,-1.,1.));
-    // 夏日天空
-    vec3 col=mix(vec3(.50,.68,.88), vec3(.07,.22,.62), pow(smoothstep(-.05,.9,el),.5));
+    // Sky
+    vec3 col=mix(uSkyHor, uSkyTop, pow(smoothstep(-.05,.9,el),.5));
     vec3 sd=normalize(vec3(.55,.62,-.56));
     float sdot=max(dot(d,sd),0.);
-    col+=vec3(1.,.88,.66)*(pow(sdot,6.)*.22+pow(sdot,60.)*.6+pow(sdot,900.)*8.*uSun);
+    col+=vec3(1.,.88,.66)*(pow(sdot,6.)*.22+pow(sdot,60.)*.6+pow(sdot,900.)*8.*uSun)*uSunAmt;
     // 積雲
     vec2 cp=d.xz/max(d.y+.22,.07)*.9+vec2(uTime*.006,0.);
     float c=fbm(cp*1.2+fbm(cp*2.6+3.)*.7);
-    float cov=smoothstep(.54,.78,c)*smoothstep(-.03,.2,el);
+    float cov=smoothstep(.54-uCloud,.78-uCloud,c)*smoothstep(-.03,.2,el);
     vec3 ccol=mix(vec3(.55,.63,.76), vec3(1.25,1.2,1.12), smoothstep(.55,.95,c+el*.4));
     col=mix(col,ccol,cov*.95);
     // 層層樹林，越近越暗、越模糊
@@ -96,7 +107,6 @@ const skyMat = new THREE.ShaderMaterial({
       float fr   = i==0? 1.6 : i==1? 3.1 : i==2? 5.2 : 6.7;
       float cf   = i==0? 22. : i==1? 15. : i==2? 10. : 6.5;       // crowns per radian: farther = smaller
       float rise = i==2? .16 : i==3? .55 : 0.;
-      vec3 tc    = i==0? vec3(.30,.44,.50) : i==1? vec3(.13,.29,.17) : i==2? vec3(.06,.18,.06) : vec3(.022,.075,.028);
       float sw=uWind*.012*sin(uSway+fi*2.+az*6.)*fi;
       float cx=az*cf+fi*17.3+sw*cf*.25;
       float h=base+amp*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)*1.4
@@ -106,12 +116,37 @@ const skyMat = new THREE.ShaderMaterial({
       float blur=mix(.01,.045,fi/3.);
       float m=smoothstep(h+blur,h-blur,el);
       float tex=fbm(vec2(az*fr*3.+sw*8., el*16.+fi*5.));
+      vec3 tc=uTree[i];
+      // some crowns take a second colour (green among blossoms, yellow among red maples)
+      float alt=uAltAmt*step(.5,fi)*smoothstep(.4,.7,noise(vec2(cx*.45,fi*5.1+11.)));
+      tc=mix(tc, uAlt*dot(tc,vec3(.333))/max(dot(uAlt,vec3(.333)),.01), alt);
       vec3 t=tc*(.45+1.2*tex);
       t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
-      t=mix(t, t+vec3(.5,.62,.22)*.5, smoothstep(.55,.8,tex)*step(.5,fi)*.5);
+      t=mix(t, t+uHi*.5, smoothstep(.55,.8,tex)*step(.5,fi)*.5);
+      // snow resting on the top of each crown, and in patches below
+      float cap=smoothstep(h-.02-.05*tex/cf*6.,h-.004,el)+smoothstep(.62,.72,tex)*.6;
+      t=mix(t, vec3(.92,.95,1.02)*(.55+.45*tex)*(1.-fi*.12), uSnow*clamp(cap,0.,1.));
       col=mix(col,t,m);
     }
     col=mix(col, col*.35, smoothstep(-.25,-.9,el));
+    // Falling snow / petals / leaves outside the window, two depths, out of focus
+    if(uFall.a>0.){
+      for(int L=0;L<2;L++){
+        float fl=float(L), sc=L==0? 34. : 17.;
+        vec2 q=vec2(az,el)*sc;
+        q.y+=uTime*(.045+fl*.03)*sc; q.x+=sin(uTime*.45+q.y*.21+fl)*.45;
+        vec2 id=floor(q), f=fract(q)-.5;
+        if(hash(id+fl*7.)<uFall.a*.35){
+          vec2 o=(vec2(hash(id+1.3),hash(id+4.7))-.5)*.5;
+          float a=hash(id+2.)*6.28+uTime*(.6+hash(id+3.)*1.6);
+          vec2 pp=mat2(cos(a),-sin(a),sin(a),cos(a))*(f-o);
+          pp.x*=1.+uShape*(1.2+.8*sin(uTime*2.3+hash(id)*6.));
+          float rr=(L==0? .07 : .11)*(.6+.6*hash(id+8.));
+          float k=smoothstep(rr, rr*(L==0? .45 : .1), length(pp));
+          col=mix(col, uFall.rgb*(.85+.3*hash(id+6.)), k*.92);
+        }
+      }
+    }
     gl_FragColor=vec4(col,1.);
   }`
 });
@@ -119,19 +154,21 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 32), skyMat);
 sky.renderOrder = -10;
 scene.add(sky);
 
-// 用同一片天空做環境反射
-{
+// 用同一片天空做環境反射（換季時重做）
+function buildEnv(){
   const pm = new THREE.PMREMGenerator(renderer);
   const s2 = new THREE.Scene();
   // 環境貼圖不放太陽小圓盤：它太亮太小，會在玻璃反射裡變成零散的白點
-  const envMat = skyMat.clone(); envMat.uniforms.uSun.value = 0;
+  const envMat = skyMat.clone(); envMat.uniforms.uSun.value = 0; envMat.uniforms.uFall.value.w = 0;
   s2.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 16), envMat));
+  if (scene.environment) scene.environment.dispose();
   scene.environment = pm.fromScene(s2, 0, 0.1, 100).texture;
-  pm.dispose();
+  pm.dispose(); envMat.dispose();
 }
 
 /* ================= 光 ================= */
-scene.add(new THREE.HemisphereLight(0xd6e8ff, 0x34452a, 1.1));
+const hemi = new THREE.HemisphereLight(0xd6e8ff, 0x34452a, 1.1);
+scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff0d6, 3.2);
 sun.position.set(5.5, 6.2, -5.6);
 scene.add(sun);
@@ -168,10 +205,16 @@ const woodTex = canvasTex(1024, 256, (g, w, h) => {
   }
 }, true);
 
-const paperTex = canvasTex(256, 1280, (g, w, h) => {
+const paperTex = canvasTex(256, 1280, () => {});
+const paintTex = canvasTex(1024, 512, () => {});
+paintTex.flipY = false;
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+function drawPaper(S){
+  const g = paperTex.image.getContext('2d'), w = 256, h = 1280;
   g.fillStyle = '#f6f1e4'; g.fillRect(0, 0, w, h);
-  const wash = g.createLinearGradient(0, h * .52, 0, h);     // 藍染暈色
-  wash.addColorStop(0, 'rgba(60,110,170,0)'); wash.addColorStop(.6, 'rgba(60,110,170,.3)'); wash.addColorStop(1, 'rgba(38,78,140,.62)');
+  const wash = g.createLinearGradient(0, h * .52, 0, h);     // 染色暈色
+  wash.addColorStop(0, rgba(S.wash, 0)); wash.addColorStop(.6, rgba(S.wash, .3)); wash.addColorStop(1, rgba(S.wash.map(v => v * .7 | 0), .62));
   g.fillStyle = wash; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 1400; i++){                               // 和紙纖維
     const x = rnd(0, w), y = rnd(0, h), a = rnd(0, 6.3), l = rnd(6, 34);
@@ -181,52 +224,164 @@ const paperTex = canvasTex(256, 1280, (g, w, h) => {
     g.quadraticCurveTo(x + Math.cos(a) * l * .5 + rnd(-4, 4), y + Math.sin(a) * l * .5 + rnd(-4, 4), x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
   }
   g.fillStyle = 'rgba(40,30,20,.5)'; g.beginPath(); g.arc(w / 2, 26, 5, 0, 7); g.fill();   // 穿線孔
-});
+  paperTex.needsUpdate = true;
+}
 
-const paintTex = canvasTex(1024, 512, (g, w, h) => {
+function drawPaint(S){
+  const g = paintTex.image.getContext('2d'), w = 1024, h = 512, c = S.glass;
   g.clearRect(0, 0, w, h);
   // 頂端實色、往下漸漸變透明（貼圖 y=0 是風鈴頂端）
+  const lift = k => c.map(v => Math.round(v + (255 - v) * k));
   const grad = g.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0,   'rgba(62,140,176,1)');
-  grad.addColorStop(.16, 'rgba(70,150,182,.95)');
-  grad.addColorStop(.34, 'rgba(70,146,176,.62)');
-  grad.addColorStop(.52, 'rgba(96,170,190,.22)');
-  grad.addColorStop(.68, 'rgba(120,190,200,0)');
+  grad.addColorStop(0,   rgba(c, 1));
+  grad.addColorStop(.16, rgba(lift(.05), .95));
+  grad.addColorStop(.34, rgba(lift(.05), .62));
+  grad.addColorStop(.52, rgba(lift(.2), .22));
+  grad.addColorStop(.68, rgba(lift(.35), 0));
   g.fillStyle = grad; g.fillRect(0, 0, w, h);
   // 手工吹製的玻璃：顏色有一點不均勻
   for (let i = 0; i < 260; i++){
     const y = rnd(0, h * .45), x = rnd(0, w);
-    g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : '20,60,90'},${rnd(.015, .05) * (1 - y / (h * .45))})`;
+    g.fillStyle = `rgba(${Math.random() < .5 ? '255,255,255' : c.map(v => v * .35 | 0).join(',')},${rnd(.015, .05) * (1 - y / (h * .45))})`;
     g.beginPath(); g.ellipse(x, y, rnd(20, 70), rnd(6, 18), 0, 0, 7); g.fill();
   }
-  g.lineCap = 'round';
-  // 水草
-  for (let i = 0; i < 9; i++){
-    const x = rnd(0, w), y0 = h * .86;
-    g.strokeStyle = `rgba(40,${Math.floor(rnd(120, 160))},110,.75)`; g.lineWidth = rnd(5, 9);
-    g.beginPath(); g.moveTo(x, y0);
-    g.bezierCurveTo(x + rnd(-30, 30), y0 - 50, x + rnd(-40, 40), y0 - 100, x + rnd(-30, 30), y0 - rnd(110, 170)); g.stroke();
-  }
-  // 金魚
-  const fish = (x, y, s, dir, col) => {
-    g.save(); g.translate(x, y); g.scale(dir * s, s); g.rotate(rnd(-.25, .25));
-    g.fillStyle = col;
-    g.beginPath(); g.ellipse(0, 0, 44, 22, 0, 0, 7); g.fill();
-    g.beginPath(); g.moveTo(-34, 0);
-    g.bezierCurveTo(-70, -44, -104, -40, -96, -8); g.bezierCurveTo(-88, 0, -88, 0, -96, 10);
-    g.bezierCurveTo(-106, 42, -70, 44, -34, 0); g.fill();
-    g.beginPath(); g.moveTo(-6, -18); g.quadraticCurveTo(4, -44, -26, -34); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.ellipse(8, 4, 20, 9, 0, 0, 7); g.fill();
-    g.fillStyle = '#1a1a1a'; g.beginPath(); g.arc(28, -5, 4, 0, 7); g.fill();
-    g.restore();
+  g.lineCap = g.lineJoin = 'round';
+  // motif placed around the dome, x wraps across the seam
+  const put = (x, y, sc, rot, fn) => {
+    for (const dx of [0, -w, w]){ g.save(); g.translate(x + dx, y); g.rotate(rot); g.scale(sc, sc); fn(); g.restore(); }
   };
-  fish(w * .16, h * .52, 1.0, 1, 'rgba(214,52,34,.9)');
-  fish(w * .47, h * .62, .8, -1, 'rgba(232,96,36,.9)');
-  fish(w * .80, h * .50, .95, 1, 'rgba(206,44,40,.9)');
-  // 口緣藍線
-  g.fillStyle = 'rgba(40,86,170,.8)'; g.fillRect(0, h * .955, w, h * .03);
+  const xs = n => { const o = rnd(0, w); return Array.from({ length: n }, (_, i) => (o + (i + rnd(-.25, .25)) * w / n) % w); };
+  ({
+    spring(){
+      xs(6).forEach((x, i) => put(x, h * rnd(.5, .62), rnd(.75, 1.05), rnd(0, 1.3), () => {
+        g.fillStyle = rgba(i % 2 ? [246, 160, 180] : [238, 140, 165], .93); g.fill(MOTIF.sakura);
+        g.fillStyle = 'rgba(255,250,240,.95)'; MOTIF.stamens.forEach(([sx, sy]) => { g.beginPath(); g.arc(sx, sy, 4.5, 0, 7); g.fill(); });
+        g.strokeStyle = 'rgba(255,250,240,.9)'; g.lineWidth = 3; g.stroke(MOTIF.stamenLines);
+      }));
+      xs(9).forEach(x => put(x, h * rnd(.44, .7), rnd(.3, .45), rnd(0, 6.3), () => { g.fillStyle = 'rgba(244,166,184,.9)'; g.fill(MOTIF.petal); }));
+    },
+    summer(){
+      for (let i = 0; i < 9; i++){   // 水草
+        const x = rnd(0, w), y0 = h * .86;
+        g.strokeStyle = `rgba(40,${Math.floor(rnd(120, 160))},110,.75)`; g.lineWidth = rnd(5, 9);
+        g.beginPath(); g.moveTo(x, y0);
+        g.bezierCurveTo(x + rnd(-30, 30), y0 - 50, x + rnd(-40, 40), y0 - 100, x + rnd(-30, 30), y0 - rnd(110, 170)); g.stroke();
+      }
+      [[.16, .52, 1.1, 1, [214, 52, 34]], [.47, .62, .9, -1, [232, 96, 36]], [.80, .50, 1.05, 1, [206, 44, 40]]].forEach(([fx, fy, sc, dir, col]) =>
+        put(w * fx, h * fy, sc, rnd(-.25, .25), () => {
+          g.scale(dir, 1); g.fillStyle = rgba(col, .9); g.fill(MOTIF.fish);
+          g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(24, -5, 5, 0, 7); g.fill();
+        }));
+    },
+    autumn(){
+      const cols = [[204, 54, 32], [228, 104, 34], [232, 160, 44], [190, 40, 36]];
+      xs(7).forEach((x, i) => put(x, h * rnd(.5, .64), rnd(.75, 1.05), rnd(-.6, .6), () => {
+        g.fillStyle = rgba(cols[i % 4], .92); g.fill(MOTIF.maple);
+        g.strokeStyle = rgba(cols[i % 4], .92); g.lineWidth = 5; g.stroke(MOTIF.mapleStem);
+      }));
+    },
+    winter(){
+      xs(6).forEach(x => put(x, h * rnd(.48, .62), rnd(.6, .9), rnd(0, 1), () => {
+        g.strokeStyle = 'rgba(120,168,214,.95)'; g.lineWidth = 8; g.stroke(MOTIF.snow);
+      }));
+      xs(3).forEach(x => put(x, h * .66, .8, rnd(-.3, .3), () => {        // 南天：紅果與綠葉
+        g.fillStyle = 'rgba(86,130,90,.9)'; g.fill(MOTIF.leaf);
+        g.fillStyle = 'rgba(196,58,46,.95)';
+        [[-10, 6], [8, 10], [0, -6]].forEach(([bx, by]) => { g.beginPath(); g.arc(bx, by, 10, 0, 7); g.fill(); });
+      }));
+    }
+  })[S.key]();
+  // 口緣色線
+  g.fillStyle = rgba(S.rim, .8); g.fillRect(0, h * .955, w, h * .03);
+  paintTex.needsUpdate = true;
+}
+
+/* ================= 季節圖案（同一組路徑畫圖示與玻璃） ================= */
+// All motifs live in a ±55 box, so icons share viewBox="-55 -55 110 110"
+const PETAL = 'M0-4C-10-10-21-26-16-41C-13-49-7-51-4-48L0-40L4-48C7-51 13-49 16-41C21-26 10-10 0-4Z';
+const rotPath = (d, deg) => `<path transform="rotate(${deg})" d="${d}"/>`;
+const SAKURA_SVG = [0, 72, 144, 216, 288].map(a => rotPath(PETAL, a)).join('');
+const STAMENS = [0, 72, 144, 216, 288].map(a => [Math.sin(a * Math.PI / 180) * 17, -Math.cos(a * Math.PI / 180) * 17]);
+const FISH = 'M38 0C38-15 22-22 6-21C-8-20-18-11-22 0C-18 11-8 20 6 21C22 22 38 15 38 0ZM-18 0C-30-24-50-32-52-14C-50-6-46-2-44 0C-46 2-50 6-52 14C-50 32-30 24-18 0ZM2-19C8-36-14-38-20-16Z';
+const MAPLE = (() => {     // five pointed lobes plus two small ones by the stem
+  const lobes = [[0, 1], [-1.05, .9], [1.05, .9], [-2.05, .55], [2.05, .55]], pts = [];
+  for (let i = 0; i < 200; i++){
+    const th = i / 200 * Math.PI * 2 - Math.PI;
+    let r = .36;
+    for (const [c, l] of lobes){ let d = Math.abs(th - c); d = Math.min(d, Math.PI * 2 - d); r = Math.max(r, l * Math.pow(Math.max(0, 1 - d / .8), .8)); }
+    r *= 1 + .07 * Math.abs(Math.sin(th * 9));          // serrated edge
+    pts.push(`${(Math.sin(th) * r * 46).toFixed(1)} ${(-Math.cos(th) * r * 46 + 4).toFixed(1)}`);
+  }
+  return 'M' + pts.join('L') + 'Z';
+})();
+const MAPLE_STEM = 'M0 8C2 24 8 36 14 46';
+const SNOW = (() => {
+  let d = '';
+  for (let k = 0; k < 6; k++){
+    const a = k * Math.PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+    const P = (x, y) => `${(x * ca - y * sa).toFixed(1)} ${(x * sa + y * ca).toFixed(1)}`;
+    d += `M0 0L${P(46, 0)}M${P(26, 0)}L${P(38, -11)}M${P(26, 0)}L${P(38, 11)}M${P(12, 0)}L${P(20, -8)}M${P(12, 0)}L${P(20, 8)}`;
+  }
+  return d;
+})();
+const LEAF = 'M-4 10C-30 6-40-14-34-30C-18-28-6-14-4 10ZM4 10C26 4 32-16 24-30C10-26 2-12 4 10Z';
+const MOTIF = {
+  sakura: new Path2D([0, 72, 144, 216, 288].map(a => { const m = new DOMMatrix().rotate(a); const p = new Path2D(); p.addPath(new Path2D(PETAL), m); return p; })
+    .reduce((acc, p) => (acc.addPath(p), acc), new Path2D())),
+  stamens: STAMENS,
+  stamenLines: new Path2D(STAMENS.map(([x, y]) => `M0 0L${x.toFixed(1)} ${y.toFixed(1)}`).join('')),
+  petal: new Path2D(PETAL), fish: new Path2D(FISH), maple: new Path2D(MAPLE), mapleStem: new Path2D(MAPLE_STEM),
+  snow: new Path2D(SNOW), leaf: new Path2D(LEAF)
+};
+const ICONS = {
+  spring: `<g fill="#f2a1b3">${SAKURA_SVG}</g><g fill="#fff8ee">${STAMENS.map(([x, y]) => `<circle cx="${x * .75}" cy="${y * .75}" r="4"/>`).join('')}</g>`,
+  summer: `<path fill="#e4603a" d="${FISH}"/><circle cx="24" cy="-5" r="5" fill="#fff"/>`,
+  autumn: `<path fill="#ea6a33" d="${MAPLE}"/><path fill="none" stroke="#ea6a33" stroke-width="7" stroke-linecap="round" d="${MAPLE_STEM}"/>`,
+  winter: `<path fill="none" stroke="#6f9cc8" stroke-width="9" stroke-linecap="round" d="${SNOW}"/>`
+};
+
+const SEASONS = {
+  spring: { name: 'Spring', sky: [[.66, .74, .86], [.22, .40, .74]], cloud: .03, sun: .9,
+    trees: [[.60, .52, .60], [.70, .38, .48], [.60, .26, .36], [.26, .10, .14]], alt: [.24, .38, .16], altAmt: .3, hi: [1.15, .78, .88], snow: 0,
+    fall: [1, .78, .85, .7], shape: 1, hemi: [0xeee4ff, 0x4a3a3e, 1.15], sunL: [0xfff2ea, 3.0],
+    glass: [222, 128, 156], rim: [200, 70, 110], wash: [205, 110, 140], crickets: 0, birds: 1 },
+  summer: { name: 'Summer', sky: [[.50, .68, .88], [.07, .22, .62]], cloud: 0, sun: 1,
+    trees: [[.30, .44, .50], [.13, .29, .17], [.06, .18, .06], [.022, .075, .028]], alt: [0, 0, 0], altAmt: 0, hi: [.5, .62, .22], snow: 0,
+    fall: [1, 1, 1, 0], shape: 0, hemi: [0xd6e8ff, 0x34452a, 1.1], sunL: [0xfff0d6, 3.2],
+    glass: [62, 140, 176], rim: [40, 86, 170], wash: [60, 110, 170], crickets: 3, birds: .8 },
+  autumn: { name: 'Autumn', sky: [[.60, .70, .86], [.08, .25, .62]], cloud: -.04, sun: 1,
+    trees: [[.46, .40, .42], [.50, .12, .04], [.44, .07, .025], [.13, .022, .01]], alt: [.46, .30, .04], altAmt: .3, hi: [.95, .45, .1], snow: 0,
+    fall: [.85, .32, .1, .3], shape: 1, hemi: [0xffe8d2, 0x4a2e18, 1.05], sunL: [0xffd8a6, 3.0],
+    glass: [196, 98, 46], rim: [160, 50, 30], wash: [190, 100, 50], crickets: 4, birds: .4 },
+  winter: { name: 'Winter', sky: [[.78, .81, .86], [.46, .55, .68]], cloud: .14, sun: .25,
+    trees: [[.62, .66, .72], [.34, .40, .44], [.13, .18, .19], [.04, .065, .06]], alt: [0, 0, 0], altAmt: 0, hi: [.3, .35, .4], snow: 1,
+    fall: [1, 1, 1, .9], shape: 0, hemi: [0xe6eeff, 0x8a94a0, 1.35], sunL: [0xe8f0ff, 1.8],
+    glass: [54, 80, 142], rim: [30, 50, 110], wash: [80, 100, 150], crickets: 0, birds: .15 }
+};
+let S = SEASONS.summer;
+const seasonEl = document.getElementById('season');
+seasonEl.innerHTML = Object.keys(SEASONS).map(k =>
+  `<button data-s="${k}" aria-pressed="false" aria-label="${SEASONS[k].name}" title="${SEASONS[k].name}"><svg viewBox="-55 -55 110 110" aria-hidden="true">${ICONS[k]}</svg></button>`).join('');
+function setSeason(k){
+  S = SEASONS[k]; S.key = k;
+  try{ localStorage.setItem('windchime-season', k); }catch(e){}
+  seasonEl.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.s === k));
+  const u = skyMat.uniforms, v3 = (vec, a) => vec.set(a[0], a[1], a[2]);
+  v3(u.uSkyHor.value, S.sky[0]); v3(u.uSkyTop.value, S.sky[1]);
+  u.uCloud.value = S.cloud; u.uSunAmt.value = S.sun;
+  S.trees.forEach((c, i) => v3(u.uTree.value[i], c));
+  v3(u.uAlt.value, S.alt); u.uAltAmt.value = S.altAmt; v3(u.uHi.value, S.hi);
+  u.uSnow.value = S.snow; u.uFall.value.set(...S.fall); u.uShape.value = S.shape;
+  hemi.color.set(S.hemi[0]); hemi.groundColor.set(S.hemi[1]); hemi.intensity = S.hemi[2];
+  sun.color.set(S.sunL[0]); sun.intensity = S.sunL[1];
+  drawPaint(S); drawPaper(S); buildEnv();
+}
+seasonEl.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.dataset.s === S.key) return;
+  setSeason(b.dataset.s); say(S.name, 1800);
 });
-paintTex.flipY = false;
+let saved = null; try{ saved = localStorage.getItem('windchime-season'); }catch(e){}
+setSeason(SEASONS[saved] ? saved : 'summer');
 
 /* ================= 窗框 ================= */
 woodTex.repeat.set(3, 1);
@@ -405,7 +560,7 @@ function initAudio(){
   rustle = ac.createGain(); rustle.gain.value = 0;
   ns.connect(bp); bp.connect(hp); hp.connect(rustle); rustle.connect(comp); ns.start();
   nature = ac.createGain(); nature.gain.value = .05; nature.connect(comp); nature.connect(verb);
-  for (let i = 0; i < 3; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8));
+  for (let i = 0; i < 4; i++) setTimeout(cricket, rnd(0, 3000), rnd(3900, 4900), rnd(-.8, .8), i);
   setTimeout(bird, rnd(2000, 6000));
 }
 
@@ -418,8 +573,8 @@ function panned(pan){
   return g;
 }
 // One cricket: trains of 3–5 short pulses at its own pitch, then a pause
-function cricket(f, pan){
-  if (ac.state === 'running'){
+function cricket(f, pan, idx){
+  if (ac.state === 'running' && idx < S.crickets){
     const now = ac.currentTime + .02, n = 3 + Math.floor(Math.random() * 3), lvl = rnd(.25, .6);
     const g = panned(pan), o = ac.createOscillator(), e = ac.createGain();
     o.frequency.value = f; e.gain.value = 0;
@@ -431,11 +586,11 @@ function cricket(f, pan){
     }
     o.start(now); o.stop(now + n * .045 + .05);
   }
-  setTimeout(cricket, rnd(500, 1400) + (Math.random() < .15 ? rnd(2000, 6000) : 0), f, pan);
+  setTimeout(cricket, rnd(500, 1400) + (Math.random() < .15 ? rnd(2000, 6000) : 0), f, pan, idx);
 }
 // A small bird: a phrase of 2–6 quick swept whistles
 function bird(){
-  if (ac.state === 'running'){
+  if (ac.state === 'running' && Math.random() < S.birds){
     const g = panned(rnd(-.9, .9)), base = rnd(2600, 4200), n = 2 + Math.floor(Math.random() * 5), up = Math.random() < .5;
     let t = ac.currentTime + .02;
     for (let k = 0; k < n; k++){
