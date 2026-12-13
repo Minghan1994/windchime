@@ -123,39 +123,46 @@ const skyMat = new THREE.ShaderMaterial({
       float sw=uWind*.012*sin(uSway+fi*2.+az*6.)*fi;
       float cx=az*cf+fi*17.3+sw*cf*.25;
       float kind=uForest.x;
-      if(kind>2.5 && fi>1.5){
-        // winter foreground: a snow bank with a dense stand of pines, drawn tree by tree.
-        // each pine is a narrow spire of branch tiers that flare out and step in, with ragged
-        // needle ends and snow lying on top of each tier
-        // measured on the picture plane, not the sky sphere, so the bank runs level across the
-        // window instead of bending like a fisheye lens
+      if(kind>2.5 && fi>.5){
+        // winter: three rows of snow-laden pines on a snow bank, drawn tree by tree (the grey
+        // hills of row 0 stay behind). Each pine is a spire of uneven branch tiers that flare out
+        // and step in, lit from the right, with snow lying on the top of each tier.
+        // Measured on the picture plane, not the sky sphere, so the bank runs level across the
+        // window instead of bending like a fisheye lens.
         float el=atan(d.y/max(-d.z,.05));
         float gnd=base-.02+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
-        float pc=i==2? 24. : 14.;                       // pines per radian
+        float pc=i==1? 38. : i==2? 24. : 14.;           // pines per radian: farther = smaller
         float px=az*pc+fi*31.7+sw*pc*.25, y=(el-gnd)*pc; // across, and height above the bank, in cells
-        float pm=0., ps=0., pd=0.;
+        float pm=0., ps=0., pd=0., pv=1., side=0.;
         for(int k=-2;k<=2;k++){
           float ci=floor(px)+float(k);
           float cxp=ci+.5+(hash(vec2(ci,fi+40.))-.5)*.9;
-          float tall=1.8+2.6*hash(vec2(ci,fi+41.));
-          float u=(tall-y)/tall;                         // 0 at the tip, 1 at the foot
-          if(u<0. || u>1.3) continue;
-          float tf=fract(u*(5.+3.*hash(vec2(ci,fi+42.)))+hash(vec2(ci,fi+43.)));
-          float hw=tall*.3*min(u,1.)*(.55+.45*tf);
-          hw*=.8+.4*noise(vec2(y*9., ci*3.+tf*4.));
-          float dx=abs(px-cxp), e=i==2? .05 : .09;
-          float mk=smoothstep(hw+e, hw-e, dx);
-          if(mk>pm){ pm=mk; pd=dx/max(hw,.01);
-            ps=smoothstep(.22,0.,tf)*smoothstep(.5,.72,noise(vec2(px*9.,y*7.)))*(.4+.6*pd)*(1.-.5*u)+smoothstep(.08,0.,u)*.8; }
+          float tall=1.6+2.8*hash(vec2(ci,fi+41.));
+          float yt=y+(hash(vec2(ci,fi+44.))-.5)*1.2;     // feet at different depths in the snow
+          float u=(tall-yt)/tall;                        // 0 at the tip, 1 at the foot
+          if(u<0. || u>1.1) continue;
+          float nt=4.+4.*hash(vec2(ci,fi+42.)), tu=u*nt+hash(vec2(ci,fi+43.));
+          float tf=fract(tu);
+          float hw=tall*.3*min(u,1.)*(.55+.45*tf)*(.8+.35*hash(vec2(ci,floor(tu)+50.)));
+          hw*=.82+.36*noise(vec2(yt*9., ci*3.+tf*4.));    // ragged needle ends
+          float sx=px-cxp, e=i==1? .04 : i==2? .05 : .09;
+          float mk=smoothstep(hw+e, hw-e, abs(sx));
+          if(mk>pm){ pm=mk; pd=abs(sx)/max(hw,.01); side=sign(sx);
+            pv=.8+.45*hash(vec2(ci,fi+45.));
+            ps=smoothstep(.14,0.,tf)*smoothstep(.5,.7,noise(vec2(px*8.,yt*7.)))*smoothstep(.3,.9,pd)*.85+smoothstep(.07,0.,u)*.7; }
         }
         float tx=fbm(vec2(px*3., y*3.));
-        vec3 pine=uTree[i]*(.7+.6*tx)*(.75+.35*pd);
-        vec3 snow=vec3(.88,.91,.96)*(.8+.2*tx);
-        pine=mix(pine, snow*.9, clamp(ps,0.,1.)*uSnow);
-        vec3 bank=snow*(.85+.15*fbm(vec2(az*20.,el*60.)))*(1.-.05*fi);
+        float lit=1.+.22*side*pd;                        // sun from the right
+        vec3 pine=uTree[min(i,3)]*pv*lit*(.7+.6*tx)*(.8+.3*pd);
+        vec3 snow=vec3(.9,.93,.98)*(.82+.18*tx)*(.92+.1*side*pd);
+        pine=mix(pine, snow, clamp(ps,0.,1.)*uSnow);
+        float ge=gnd+(.004+.006*noise(vec2(az*55.,fi)))/pc*14.;   // soft, uneven drifts along the bank's edge
+        float bm=smoothstep(ge+.006, ge-.004, el);
+        vec3 bank=vec3(.9,.92,.97)*(.88+.12*noise(vec2(az*7.,el*40.)));
+        bank=mix(bank, vec3(.66,.72,.82), .45*smoothstep(gnd-.05, gnd, el));   // cool shade at the forest's edge
         col=mix(col, pine, pm);
-        col=mix(col, bank, smoothstep(gnd+.004, gnd-.004, el));
-        if(i==2) col=mix(col, vec3(.80,.83,.88), .22*max(pm, smoothstep(gnd+.004, gnd-.004, el)));
+        col=mix(col, bank, bm);
+        col=mix(col, vec3(.80,.83,.88), (i==1? .55 : i==2? .2 : 0.)*max(pm,bm));   // farther rows in mist
         continue;
       }
       float h=base+amp*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)*1.4
