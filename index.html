@@ -154,7 +154,7 @@ const skyMat = new THREE.ShaderMaterial({
           float a=hash(id+2.)*6.28+uTime*(.6+hash(id+3.)*1.6);
           vec2 pp=mat2(cos(a),-sin(a),sin(a),cos(a))*(f-o);
           pp.x*=1.+uShape*(1.2+.8*sin(uTime*2.3+hash(id)*6.));
-          float rr=(L==0? .07 : .11)*(.6+.6*hash(id+8.));
+          float rr=(L==0? .07 : .11)*(.6+.6*hash(id+8.))*(uShape>.5? 1. : .5);   // snowflakes are smaller than petals and leaves
           float k=smoothstep(rr, rr*(L==0? .45 : .1), length(pp));
           col=mix(col, uFall.rgb*(.85+.3*hash(id+6.)), k*.92);
         }
