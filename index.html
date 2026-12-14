@@ -149,15 +149,19 @@ const skyMat = new THREE.ShaderMaterial({
           if(u<0. || u>1.1) continue;
           float nt=4.+4.*hash(vec2(ci,fi+42.)), tu=u*nt+hash(vec2(ci,fi+43.));
           float tf=fract(tu);
-          float hw=tall*wr*min(u,1.)*(.55+.45*tf);
+          float w0=tall*wr*min(u,1.);
+          float hw=w0*(.62+.38*pow(tf,.7));              // each tier droops out to its tips, then steps in
           hw*=.94+.12*noise(vec2(yt*9., ci*3.+tf*4.));    // slightly ragged needle ends, still symmetric
           float sx=px-cxp, e=i==1? .04 : i==2? .05 : .09;
-          float mk=smoothstep(hw+e, hw-e, abs(sx));
+          // the dense, shaded inner foliage fills the notch between tiers, so no sky shows through
+          float mc=smoothstep(w0*.8+e, w0*.8-e, abs(sx));
+          float mt=smoothstep(hw+e, hw-e, abs(sx));
+          float mk=max(mt,mc);
           float tv=(.9+.25*hash(vec2(ci,fi+45.)))*(1.6-1.*zt);
           if(mk>.02 && zt<=pz && mk>bk){ bk=mk; bv=tv; }
           if(mk>.02 && zt>pz){ if(pm>bk){ bk=pm; bv=pv; } pz=zt; pm=mk; pd=abs(sx)/max(hw,.01); side=sign(sx);
-            pv=tv;
-            ps=smoothstep(.14,0.,tf)*smoothstep(.5,.7,noise(vec2(px*8.,yt*7.)))*smoothstep(.3,.9,pd)*.85+smoothstep(.07,0.,u)*.7; }
+            pv=tv*(1.-.4*mc*(1.-mt));                    // the notch is the shaded inside of the tree
+            ps=smoothstep(.07,0.,u)*.7; }                  // snow only on the tip (snow on each tier read as white dashes)
         }
         float tx=fbm(vec2(px*3., y*3.));
         float lit=1.+.22*side*pd;                        // sun from the right
