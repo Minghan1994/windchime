@@ -130,17 +130,18 @@ const skyMat = new THREE.ShaderMaterial({
         // Measured on the picture plane, not the sky sphere, so the bank runs level across the
         // window instead of bending like a fisheye lens.
         float el=atan(d.y/max(-d.z,.05));
-        float gnd=base-.02+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
+        float drop=i==3? .14 : 0.;                       // the nearest pines stand below the window: no snow bank in front
+        float gnd=base-.02-drop+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
         float pc=i==1? 38. : i==2? 24. : 14.;           // pines per radian: farther = smaller
         float px=az*pc+fi*31.7+sw*pc*.25, y=(el-gnd)*pc; // across, and height above the bank, in cells
         float pm=0., ps=0., pd=0., pv=1., side=0.;
         for(int k=-2;k<=2;k++){
           float ci=floor(px)+float(k);
           float cxp=ci+.5+(hash(vec2(ci,fi+40.))-.5)*.9;
-          float tall=1.6+2.8*hash(vec2(ci,fi+41.));
+          float tall=1.6+2.8*hash(vec2(ci,fi+41.))+drop*pc;
           // stand each tree on the ground under its own centre, so a slope does not shear it sideways
           float azc=(cxp-fi*31.7)/pc;
-          float gc=base-.02+amp*.35*(noise(vec2(azc*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
+          float gc=base-.02-drop+amp*.35*(noise(vec2(azc*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
           float yt=(el-gc)*pc+(hash(vec2(ci,fi+44.))-.5)*1.2;   // feet at different depths in the snow
           float u=(tall-yt)/tall;                        // 0 at the tip, 1 at the foot
           if(u<0. || u>1.1) continue;
@@ -164,7 +165,7 @@ const skyMat = new THREE.ShaderMaterial({
         vec3 bank=vec3(.9,.92,.97)*(.88+.12*noise(vec2(az*7.,el*40.)));
         bank=mix(bank, vec3(.66,.72,.82), .45*smoothstep(gnd-.05, gnd, el));   // cool shade at the forest's edge
         col=mix(col, pine, pm);
-        col=mix(col, bank, bm);
+        col=mix(col, i==3? uTree[3]*(.6+.5*tx) : bank, bm);   // below the front pines: more forest, not snow
         col=mix(col, vec3(.80,.83,.88), (i==1? .55 : i==2? .2 : 0.)*max(pm,bm));   // farther rows in mist
         continue;
       }
