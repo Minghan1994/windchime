@@ -143,8 +143,8 @@ const skyMat = new THREE.ShaderMaterial({
           if(u<0. || u>1.1) continue;
           float nt=4.+4.*hash(vec2(ci,fi+42.)), tu=u*nt+hash(vec2(ci,fi+43.));
           float tf=fract(tu);
-          float hw=tall*.3*min(u,1.)*(.55+.45*tf)*(.8+.35*hash(vec2(ci,floor(tu)+50.)));
-          hw*=.82+.36*noise(vec2(yt*9., ci*3.+tf*4.));    // ragged needle ends
+          float hw=tall*.3*min(u,1.)*(.55+.45*tf);
+          hw*=.94+.12*noise(vec2(yt*9., ci*3.+tf*4.));    // slightly ragged needle ends, still symmetric
           float sx=px-cxp, e=i==1? .04 : i==2? .05 : .09;
           float mk=smoothstep(hw+e, hw-e, abs(sx));
           if(mk>pm){ pm=mk; pd=abs(sx)/max(hw,.01); side=sign(sx);
