@@ -73,6 +73,7 @@ const skyMat = new THREE.ShaderMaterial({
   // Tree crowns along the line, one per cell, heights in cell units. uForest = (kind, density, height, lift)
   // kind 0 summer: plain domes · 1 sakura: wide, flat-topped umbrellas, gaps between trees
   // kind 2 maple: taller, fuller crowns · 3 winter: bare crowns (returned in .y) and a few conifers
+  float segD(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.)); }
   vec2 crowns(float x, float seed){
     float c=floor(x), h=0., b=0., kind=uForest.x;
     for(int k=-2;k<=2;k++){          // wide crowns reach two cells: checking fewer cut them off with a straight seam
@@ -300,14 +301,33 @@ const skyMat = new THREE.ShaderMaterial({
       vec3 t=tc*(.45+1.2*tex);
       t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
       if(kind>.5 && kind<1.5) t*=.72+.28*smoothstep(h-.35,h-.02,el);
-      if(kind>.5 && kind<1.5 && fi>.5){
-        // faint dark branches showing through the blossom where it is thinner: crooked lines
-        // (the iso-lines of a warped noise), inside the crowns, stronger in the nearer rows
-        vec2 bq=vec2(az*cf*2.2+sw*cf, el*cf*2.6+fi*7.);
-        bq+=vec2(noise(bq*1.7+3.), noise(bq*1.7+9.))*.8;
-        float br=smoothstep(.035,0.,abs(noise(bq)-.5))*smoothstep(.3,.7,noise(bq*.6+21.));
-        br*=smoothstep(h-.02,h-.12,el)*smoothstep(.6,.35,tex);
-        t=mix(t, vec3(.16,.09,.1)*(.8+.4*tex), br*.5*fi/3.);
+      if(kind>.5 && kind<1.5 && fi>1.5){
+        // sakura branches glimpsed through the blossom: per tree, a short trunk that forks into
+        // a few limbs reaching up and out, each with a side twig (cell units, as in crowns())
+        vec2 bp=vec2(cx, (el-hg)*cf/1.3);
+        bp.x+=(noise(vec2(bp.y*7., cx*1.3))-.5)*.14+(noise(vec2(bp.y*19., cx*3.))-.5)*.04;   // limbs wander, never ruler-straight
+        float bd=1e3, sd=fi*5.1;
+        for(int k=-1;k<=1;k++){
+          float ci=floor(cx)+float(k);
+          if(hash(vec2(ci,sd+21.))>uForest.y) continue;
+          float tx=ci+.5+(hash(vec2(ci,sd+7.))-.5)*.7, r=(.6+.55*hash(vec2(ci,sd)))*1.15;
+          float hh=r*(.5+hash(vec2(ci,sd+3.)))*uForest.z;
+          vec2 fork=vec2(tx+(hash(vec2(ci,sd+31.))-.5)*.1, hh*.3);
+          bd=min(bd, segD(bp, vec2(tx,-.2), fork)/.05);
+          for(int l=0;l<4;l++){
+            float fl=float(l), a=hash(vec2(ci+fl,sd+41.)), s=fl<1.5? -1. : 1.;
+            float sp=(fl==0.||fl==3.)? .75 : .3;                    // two wide limbs, two steep ones
+            vec2 tip=vec2(tx+s*r*sp*(.7+.5*a), hh*(.72+.2*a));
+            vec2 mid=mix(fork,tip,.5)+vec2(s*.08*(a-.3), .04);   // a little bend
+            bd=min(bd, segD(bp, fork, mid)/mix(.04,.03,a));
+            bd=min(bd, segD(bp, mid, tip)/.022);
+            vec2 tw=mid+vec2(s*r*.12, hh*.25);                     // side twig, angled up
+            bd=min(bd, segD(bp, mid, tw)/.015);
+          }
+        }
+        float br=smoothstep(1.2,.6,bd);
+        br*=smoothstep(h-.02,h-.12,el)*smoothstep(.6,.4,tex);   // inside the crown, glimpsed only where the blossom is thin
+        t=mix(t, vec3(.14,.08,.09)*(.8+.4*tex), br*mix(.5,.75,fi-2.));
       }   // sakura: shade under each row's crowns, so the rows read as layers
       if(kind<.5 || (kind>1.5 && kind<2.5)){
         // broad-leaved crowns: light catches small clusters of leaves, not big soft (cloud-like) patches
