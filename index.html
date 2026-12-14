@@ -108,7 +108,8 @@ const skyMat = new THREE.ShaderMaterial({
     float side=qx>0.? 1. : 2.;
     // left and right clumps sit at their own heights and reach differently, so no level bands
     float n=12.+6.*hash(vec2(sd,1.)), tu=u*n+hash(vec2(sd,2.+side)), lv=floor(tu), tf=fract(tu);
-    float W=(.12+.06*hash(vec2(sd,3.)))*clamp(u,0.,1.)*(1.+.6*H);        // a cone; near (big) trees a little fuller
+    float wv=hash(vec2(sd,3.));
+    float W=(.085+.15*wv*wv)*clamp(u,0.,1.)*(1.+.6*H);   // a cone: mostly slender spires, some broad and full
     float reach=.5+.5*hash(vec2(sd+lv*7.1, side));
     float droop=pow(tf,.5);                                       // a clump droops: widest at its bottom
     float hw=W*mix(.45, 1., reach*droop)*(.85+.3*noise(vec2(qy*45., lv+sd)));
