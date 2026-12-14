@@ -299,7 +299,16 @@ const skyMat = new THREE.ShaderMaterial({
       tc=mix(tc, uAlt*dot(tc,vec3(.333))/max(dot(uAlt,vec3(.333)),.01), alt);
       vec3 t=tc*(.45+1.2*tex);
       t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
-      if(kind>.5 && kind<1.5) t*=.72+.28*smoothstep(h-.35,h-.02,el);   // sakura: shade under each row's crowns, so the rows read as layers
+      if(kind>.5 && kind<1.5) t*=.72+.28*smoothstep(h-.35,h-.02,el);
+      if(kind>.5 && kind<1.5 && fi>.5){
+        // faint dark branches showing through the blossom where it is thinner: crooked lines
+        // (the iso-lines of a warped noise), inside the crowns, stronger in the nearer rows
+        vec2 bq=vec2(az*cf*2.2+sw*cf, el*cf*2.6+fi*7.);
+        bq+=vec2(noise(bq*1.7+3.), noise(bq*1.7+9.))*.8;
+        float br=smoothstep(.035,0.,abs(noise(bq)-.5))*smoothstep(.3,.7,noise(bq*.6+21.));
+        br*=smoothstep(h-.02,h-.12,el)*smoothstep(.6,.35,tex);
+        t=mix(t, vec3(.16,.09,.1)*(.8+.4*tex), br*.5*fi/3.);
+      }   // sakura: shade under each row's crowns, so the rows read as layers
       if(kind<.5 || (kind>1.5 && kind<2.5)){
         // broad-leaved crowns: light catches small clusters of leaves, not big soft (cloud-like) patches
         float leaf=noise(vec2(az*cf*5.+sw*cf, el*cf*5.))*.6+noise(vec2(az*cf*13., el*cf*13.))*.4;
