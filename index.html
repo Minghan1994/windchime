@@ -138,7 +138,10 @@ const skyMat = new THREE.ShaderMaterial({
           float ci=floor(px)+float(k);
           float cxp=ci+.5+(hash(vec2(ci,fi+40.))-.5)*.9;
           float tall=1.6+2.8*hash(vec2(ci,fi+41.));
-          float yt=y+(hash(vec2(ci,fi+44.))-.5)*1.2;     // feet at different depths in the snow
+          // stand each tree on the ground under its own centre, so a slope does not shear it sideways
+          float azc=(cxp-fi*31.7)/pc;
+          float gc=base-.02+amp*.35*(noise(vec2(azc*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
+          float yt=(el-gc)*pc+(hash(vec2(ci,fi+44.))-.5)*1.2;   // feet at different depths in the snow
           float u=(tall-yt)/tall;                        // 0 at the tip, 1 at the foot
           if(u<0. || u>1.1) continue;
           float nt=4.+4.*hash(vec2(ci,fi+42.)), tu=u*nt+hash(vec2(ci,fi+43.));
