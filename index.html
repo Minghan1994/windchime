@@ -132,36 +132,42 @@ const skyMat = new THREE.ShaderMaterial({
         float el=atan(d.y/max(-d.z,.05));
         float drop=i==3? .14 : 0.;                       // the nearest pines stand below the window: no snow bank in front
         float gnd=base-.02-drop+amp*.35*(noise(vec2(az*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
-        float pc=i==1? 38. : i==2? 24. : 14.;           // pines per radian: farther = smaller
+        float pc=i==1? 52. : i==2? 34. : 20.;           // pines per radian: a dense stand
+        float ts=i==1? 1.37 : i==2? 1.42 : 1.43;        // tree size in cells, so packing closer does not shrink them
         float px=az*pc+fi*31.7+sw*pc*.25, y=(el-gnd)*pc; // across, and height above the bank, in cells
         float pm=0., ps=0., pd=0., pv=1., side=0., pz=-1., bk=0., bv=1.;   // front tree, and coverage/tone of trees behind it
         for(int k=-3;k<=3;k++){
           float ci=floor(px)+float(k);
           float cxp=ci+.5+(hash(vec2(ci,fi+40.))-.5)*.9;
           float zt=hash(vec2(ci,fi+46.));              // depth within the row: nearer trees are bigger, darker, in front
-          float tall=(1.6+2.8*hash(vec2(ci,fi+41.)))*(.75+.5*zt)+drop*pc;
-          float wr=.2+.16*hash(vec2(ci,fi+47.));         // slender or full
+          float tall=(1.6+2.8*hash(vec2(ci,fi+41.)))*(.75+.5*zt)*ts+drop*pc;
+          float wr=.12+.11*hash(vec2(ci,fi+47.));        // spruces are narrow spires: slender or a little fuller
           // stand each tree on the ground under its own centre, so a slope does not shear it sideways
           float azc=(cxp-fi*31.7)/pc;
           float gc=base-.02-drop+amp*.35*(noise(vec2(azc*fr+fi*17.3, fi*3.1))-.5)+uForest.w*(.4+fi*.3);
           float yt=(el-gc)*pc+(hash(vec2(ci,fi+44.))-.5)*1.2;   // feet at different depths in the snow
           float u=(tall-yt)/tall;                        // 0 at the tip, 1 at the foot
           if(u<0. || u>1.1) continue;
-          float nt=4.+4.*hash(vec2(ci,fi+42.)), tu=u*nt+hash(vec2(ci,fi+43.));
-          float tf=fract(tu);
-          float w0=tall*wr*min(u,1.);
-          float hw=w0*(.62+.38*pow(tf,.7));              // each tier droops out to its tips, then steps in
-          hw*=.94+.12*noise(vec2(yt*9., ci*3.+tf*4.));    // slightly ragged needle ends, still symmetric
+          // branches: many short clumps at uneven spacing, each drooping out from the trunk;
+          // left and right reach a little differently, like a real spruce
+          float nt=7.+5.*hash(vec2(ci,fi+42.)), tu=u*nt+hash(vec2(ci,fi+43.));
+          float lv=floor(tu), tf=fract(tu);
           float sx=px-cxp, e=i==1? .04 : i==2? .05 : .09;
-          // the dense, shaded inner foliage fills the notch between tiers, so no sky shows through
-          float mc=smoothstep(w0*.8+e, w0*.8-e, abs(sx));
+          float W=tall*wr*pow(min(u,1.),.85);
+          float reach=.72+.28*hash(vec2(ci*7.+lv, fi+(sx>0.? 60. : 61.)));
+          float hw=W*reach*(.4+.6*pow(tf,.6));
+          hw*=.86+.28*noise(vec2(yt*14., ci*5.+lv));     // feathery needle ends
+          float mc=smoothstep(W*.58+e, W*.58-e, abs(sx));    // dense, shaded foliage by the trunk
           float mt=smoothstep(hw+e, hw-e, abs(sx));
           float mk=max(mt,mc);
+          // snow lies along the upper, drooping surface of each branch, in lumps
+          float sn=mt*smoothstep(.22*W+e, .03*W, hw-abs(sx))*step(tf,.8)
+                  *smoothstep(.22,.55,noise(vec2(px*5.,yt*4.+lv)))*smoothstep(.15,.5,abs(sx)/max(W,.01));
           float tv=(.9+.25*hash(vec2(ci,fi+45.)))*(1.6-1.*zt);
           if(mk>.02 && zt<=pz && mk>bk){ bk=mk; bv=tv; }
           if(mk>.02 && zt>pz){ if(pm>bk){ bk=pm; bv=pv; } pz=zt; pm=mk; pd=abs(sx)/max(hw,.01); side=sign(sx);
-            pv=tv*(1.-.4*mc*(1.-mt));                    // the notch is the shaded inside of the tree
-            ps=smoothstep(.07,0.,u)*.7; }                  // snow only on the tip (snow on each tier read as white dashes)
+            pv=tv*(1.-.45*mc*(1.-mt));                   // the notch is the shaded inside of the tree
+            ps=sn+smoothstep(.06,0.,u)*.8; }
         }
         float tx=fbm(vec2(px*3., y*3.));
         float lit=1.+.22*side*pd;                        // sun from the right
