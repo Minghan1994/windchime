@@ -341,6 +341,7 @@ const skyMat = new THREE.ShaderMaterial({
           }
         }
         float br=smoothstep(1.2,.6,bd);
+        br*=smoothstep(.36,.24,abs(d.x)/max(-d.z,.1));   // fade out toward the sides of the window
         br*=smoothstep(h-.03,h-.14,el)*mix(.55,1.,smoothstep(.62,.4,tex));   // inside the crown, veiled where the blossom is dense
         t=mix(t, vec3(.14,.08,.09)*(.8+.4*tex), br*mix(.7,.9,fi-2.));
       }   // sakura: shade under each row's crowns, so the rows read as layers
