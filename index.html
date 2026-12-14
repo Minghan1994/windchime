@@ -73,7 +73,8 @@ const skyMat = new THREE.ShaderMaterial({
   // Tree crowns along the line, one per cell, heights in cell units. uForest = (kind, density, height, lift)
   // kind 0 summer: plain domes · 1 sakura: wide, flat-topped umbrellas, gaps between trees
   // kind 2 maple: taller, fuller crowns · 3 winter: bare crowns (returned in .y) and a few conifers
-  float segD(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.,1.)); }
+  // distance to a segment over its width, the width running from wa to wb: <1 inside
+  float segW(vec2 p, vec2 a, vec2 b, float wa, float wb){ vec2 pa=p-a, ba=b-a; float t=clamp(dot(pa,ba)/dot(ba,ba),0.,1.); return length(pa-ba*t)/mix(wa,wb,t); }
   vec2 crowns(float x, float seed){
     float c=floor(x), h=0., b=0., kind=uForest.x;
     for(int k=-2;k<=2;k++){          // wide crowns reach two cells: checking fewer cut them off with a straight seam
@@ -302,9 +303,9 @@ const skyMat = new THREE.ShaderMaterial({
       t*=1.+1.1*smoothstep(h-.16,h,el);              // 樹冠頂部受光
       if(kind>.5 && kind<1.5) t*=.72+.28*smoothstep(h-.35,h-.02,el);
       if(kind>.5 && kind<1.5 && fi>1.5){
-        // sakura branches glimpsed through the blossom: per tree a few long limbs that rise from
-        // the trunk, arch outward and dip a little at the tips, thick at the base and tapering to
-        // a hairline (quadratic curves, cell units as in crowns())
+        // sakura branches glimpsed through the blossom. Per tree a trunk that tapers upward, and
+        // three limbs that leave it at different heights, each starting almost along the trunk and
+        // bending out in one gentle curve, then up; the width tapers continuously (no notches)
         vec2 bp=vec2(cx, (el-hg)*cf/1.3);
         float bd=1e3, sd=fi*5.1;
         for(int k=-1;k<=1;k++){
@@ -312,30 +313,23 @@ const skyMat = new THREE.ShaderMaterial({
           if(hash(vec2(ci,sd+21.))>uForest.y) continue;
           float tx=ci+.5+(hash(vec2(ci,sd+7.))-.5)*.7, r=(.6+.55*hash(vec2(ci,sd)))*1.15;
           float hh=r*(.5+hash(vec2(ci,sd+3.)))*uForest.z;
-          vec2 b0=vec2(tx, hh*.12);
-          bd=min(bd, segD(bp, vec2(tx,-.3), b0)/.05);
+          float lean=(hash(vec2(ci,sd+31.))-.5)*.08;
+          vec2 t0=vec2(tx,-.3), t1=vec2(tx+lean, hh*.42);
+          bd=min(bd, segW(bp, t0, t1, .065, .025));
           float flip=hash(vec2(ci,sd+51.))>.5? 1. : -1.;
           for(int l=0;l<3;l++){
             float fl=float(l), a=hash(vec2(ci+fl,sd+41.));
-            float s=(l==0? -1. : 1.)*flip, steep=l==2? 1. : 0.;
-            vec2 tip=vec2(tx+s*r*mix(.28+.12*a, .08, steep), hh*mix(.44+.1*a, .52, steep));   // forking upward, kept inside: the crown's edge stays all blossom
-            vec2 ctl=vec2(mix(tx,tip.x,.75), mix(b0.y,tip.y,.35));   // leans out from the fork, then turns up: a vase shape
+            float s=(l==1? 1. : -1.)*flip;
+            float sy=hh*(.06+.1*fl);                                 // where it leaves the trunk
+            vec2 b0=mix(t0,t1,(sy+.3)/(hh*.42+.3));
+            vec2 tip=vec2(tx+s*r*(.3+.12*a)*(1.-.3*fl), hh*(.4+.08*a+.04*fl));
+            vec2 ctl=vec2(mix(b0.x,tip.x,.3), mix(b0.y,tip.y,.55));   // starts close to the trunk's direction, eases out
+            float w0=mix(.042,.03,fl/2.);
             vec2 q0=b0;
-            for(int m=1;m<=7;m++){
-              float u=float(m)/7.;
+            for(int m=1;m<=10;m++){
+              float u=float(m)/10., up=float(m-1)/10.;
               vec2 q1=mix(mix(b0,ctl,u), mix(ctl,tip,u), u);
-              bd=min(bd, segD(bp, q0, q1)/mix(.04, .007, u));
-              q0=q1;
-            }
-            // one slender twig from the outer part of the limb, angled up and out
-            vec2 tb=mix(mix(b0,ctl,.6), mix(ctl,tip,.6), .6);
-            vec2 tt=tb+vec2(s*r*.07, hh*.13);
-            vec2 tc=tb+vec2(s*r*.05, hh*.05);
-            q0=tb;
-            for(int m=1;m<=4;m++){
-              float u=float(m)/4.;
-              vec2 q1=mix(mix(tb,tc,u), mix(tc,tt,u), u);
-              bd=min(bd, segD(bp, q0, q1)/mix(.014, .005, u));
+              bd=min(bd, segW(bp, q0, q1, mix(w0,.007,up), mix(w0,.007,u)));
               q0=q1;
             }
           }
