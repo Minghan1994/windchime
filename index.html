@@ -146,7 +146,7 @@ const skyMat = new THREE.ShaderMaterial({
       // wind bends the top more than the foot
       float bend=uWind*.008*H*sin(uSway*1.3+ci*1.7)*clamp((p.y-y0)/H,0.,1.);
       vec2 q=vec2(p.x-bend, p.y);
-      float fw=(.0012+blur)/H;
+      float fw=(.0012+blur*1.6)/H;   // a touch softer overall: winter seen through a cold window
       vec4 t=spruce(q,cx,y0,H,ci*.37+sd,fw);
       col=mix(col, mix(t.rgb, sky, haze), t.a);
     }
@@ -155,14 +155,14 @@ const skyMat = new THREE.ShaderMaterial({
     vec3 sky=col;
     // snowy mountains: white ridges, dark gullies, forested lower slopes, all in haze
     float mh=.06+.05*fbm(vec2(p.x*2.2+3.,1.))+.07*pow(noise(vec2(p.x*4.+1.,2.)),3.);
-    float mm=smoothstep(mh+.012, mh-.012, p.y);                // far away: soft, out of focus
+    float mm=smoothstep(mh+.018, mh-.018, p.y);                // far away: soft, out of focus
     float gully=smoothstep(.4,.85,noise(vec2(p.x*25.+noise(vec2(p.y*12.,1.))*2., p.y*5.)));
     vec3 mc=mix(vec3(.88,.9,.94), vec3(.4,.43,.48), clamp(gully*.7*smoothstep(mh,mh-.05,p.y)+smoothstep(mh-.03,mh-.11,p.y)*.6,0.,1.));
     col=mix(col, mix(mc, sky, .5), mm);
     // the far forest: a dark band with a fine spiky top, speckled with snow
     float sp=fract(p.x*170.), sh=hash(vec2(floor(p.x*170.),5.));
     float fb=.004+.014*noise(vec2(p.x*7.,5.))+.012*sh*(1.-abs(2.*sp-1.));
-    float fm=smoothstep(fb+.008, fb-.008, p.y);
+    float fm=smoothstep(fb+.012, fb-.012, p.y);
     vec3 fc=mix(vec3(.045,.055,.055), vec3(.7,.72,.76), smoothstep(.4,.9,noise(vec2(p.x*60., p.y*50.)))*.3);
     col=mix(col, mix(fc, sky, .14), fm);
     // the far forest: rows of small spruces down the far slope, hazier the farther they are
@@ -182,7 +182,7 @@ const skyMat = new THREE.ShaderMaterial({
     for(int j=0;j<2;j++){
       float cx=j==0? -.185 : .175, H=j==0? .64 : .62, y0=-.46;
       float bend=uWind*.008*H*sin(uSway*1.3+float(j)*2.3)*clamp((p.y-y0)/H,0.,1.);
-      vec4 t=spruce(vec2(p.x-bend,p.y), cx, y0, H, 71.+float(j)*13., .0047/H);
+      vec4 t=spruce(vec2(p.x-bend,p.y), cx, y0, H, 71.+float(j)*13., .0068/H);
       col=mix(col, t.rgb, t.a);
     }
     treeRow(col, p, .16, -.46, vec2(.48,.64), 0., .0035, 53., sky, .55);
