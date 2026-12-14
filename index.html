@@ -127,7 +127,7 @@ const skyMat = new THREE.ShaderMaterial({
     float above=noise(vec2(qx*13., (qy+.03)*20.+sd))*.65+noise(vec2(qx*31., (qy+.03)*45.+sd))*.35;
     float bl=clamp(fw*3.,0.,.6);                                  // out of focus: softer snow and needles
     float snow=smoothstep(.45-bl*.5,.6+bl*.5, blob-.03)*(.35+.65*smoothstep(.05,.6,r))*clamp(H*1.6,.5,1.);
-    snow*=smoothstep(.08,.3,u);   // the narrow spire stays dark: snow there blended into the sky and read as a gap
+    snow*=smoothstep(.1,.65,u);   // little snow on the narrow upper part: covered, it blurred into a white band below the spire
     vec3 needles=vec3(.07,.095,.09)*(1.+(.8*lump-.3)*(1.-bl))*(1.-.35*(1.-r));          // darker in by the trunk
     // snow: bright on top, cool blue-grey shade underneath and on the left (light from the right)
     // a lump is lit where nothing lies above it, shaded underneath where more snow sits on top
