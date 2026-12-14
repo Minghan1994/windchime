@@ -111,9 +111,11 @@ const skyMat = new THREE.ShaderMaterial({
     float wv=hash(vec2(sd,3.));
     float W=(.085+.15*wv*wv)*clamp(u,0.,1.)*(1.+.6*H);   // a cone: mostly slender spires, some broad and full
     float reach=.5+.5*hash(vec2(sd+lv*7.1, side));
-    float droop=pow(tf,.5);                                       // a clump droops: widest at its bottom
-    float hw=W*mix(.45, 1., reach*droop)*(.85+.3*noise(vec2(qy*45., lv+sd)));
-    float a=smoothstep(hw+fw, hw-fw, abs(qx));
+    // a clump droops, widest near its bottom, then eases back in so the next clump joins it without
+    // a hard step (out of focus, a step read as a sharp horizontal cut)
+    float droop=pow(tf,.5)*smoothstep(1., 1.-clamp(fw*n*2.5,.1,.5), tf);
+    float hw=W*mix(mix(.9,.45,smoothstep(.1,.4,u)), 1., reach*droop)   /* near the top a smooth spire, no lump-and-neck */*(.85+.3*noise(vec2(qy*45., lv+sd)));
+    float a=smoothstep(hw+fw, hw-fw, abs(qx))*smoothstep(0.,1.,hw/fw);   // no faint spike where the tip is thinner than the blur
     if(a<=0.) return vec4(0.);
     float r=abs(qx)/max(hw,.001);
     float lump=noise(vec2(qx*30.+sd, qy*24.))*.6+noise(vec2(qx*75., qy*60.+sd))*.4;
@@ -125,7 +127,7 @@ const skyMat = new THREE.ShaderMaterial({
     float above=noise(vec2(qx*13., (qy+.03)*20.+sd))*.65+noise(vec2(qx*31., (qy+.03)*45.+sd))*.35;
     float bl=clamp(fw*3.,0.,.6);                                  // out of focus: softer snow and needles
     float snow=smoothstep(.45-bl*.5,.6+bl*.5, blob-.03)*(.35+.65*smoothstep(.05,.6,r))*clamp(H*1.6,.5,1.);
-    snow=max(snow, smoothstep(.05,0.,u));
+    snow*=smoothstep(.08,.3,u);   // the narrow spire stays dark: snow there blended into the sky and read as a gap
     vec3 needles=vec3(.07,.095,.09)*(1.+(.8*lump-.3)*(1.-bl))*(1.-.35*(1.-r));          // darker in by the trunk
     // snow: bright on top, cool blue-grey shade underneath and on the left (light from the right)
     // a lump is lit where nothing lies above it, shaded underneath where more snow sits on top
