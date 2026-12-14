@@ -75,7 +75,7 @@ const skyMat = new THREE.ShaderMaterial({
   // kind 2 maple: taller, fuller crowns · 3 winter: bare crowns (returned in .y) and a few conifers
   vec2 crowns(float x, float seed){
     float c=floor(x), h=0., b=0., kind=uForest.x;
-    for(int k=-1;k<=1;k++){
+    for(int k=-2;k<=2;k++){          // wide crowns reach two cells: checking fewer cut them off with a straight seam
       float ci=c+float(k);
       float cx=ci+.5+(hash(vec2(ci,seed+7.))-.5)*.7, r=(.6+.55*hash(vec2(ci,seed)))*(kind>.5 && kind<1.5 ? 1.15 : 1.);
       float q=(x-cx)/r;
@@ -92,7 +92,7 @@ const skyMat = new THREE.ShaderMaterial({
         else b=max(b, dome*hh*1.25);
       }
       else if(kind>1.5) h=max(h, pow(dome,.7)*hh);
-      else if(kind>.5) h=max(h, pow(dome,.45)*hh);
+      else if(kind>.5) h=max(h, pow(dome,.75)*hh);   // sakura: rounded sides (steeper read as straight vertical lines)
       else h=max(h, dome*hh);
     }
     return vec2(h,b);
