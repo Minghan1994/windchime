@@ -138,6 +138,7 @@ const skyMat = new THREE.ShaderMaterial({
       if(hash(vec2(ci,sd+4.))>dens) continue;                     // gaps: see through to the rows behind
       float cx=(ci+.5+(hash(vec2(ci,sd))-.5)*.8)*cs;
       float H=mix(hr.x, hr.y, hash(vec2(ci,sd+1.)));
+      if(H>.2 && abs(cx)<.15+.08*H) continue;                    // keep big trees to the sides: an open view behind the chime
       float y0=yb+(hash(vec2(ci,sd+2.))-.5)*cs*.7;
       if(p.y>y0+H*1.05 || p.y<y0-H*.3) continue;
       // wind bends the top more than the foot
