@@ -516,7 +516,7 @@ prof.push(new THREE.Vector2(.58, -1.82), new THREE.Vector2(.535, -1.91), new THR
 const domeGeo = new THREE.LatheGeometry(prof, 96);
 const glass = new THREE.Mesh(domeGeo, new THREE.MeshPhysicalMaterial({
   color: 0xffffff, roughness: .06, metalness: 0,
-  transmission: 1, thickness: .22, ior: 1.5,
+  transmission: 1, thickness: .08, ior: 1.5,   // thin wall: things seen through the rim stay in line
   attenuationColor: new THREE.Color(0xbfe9e4), attenuationDistance: 1.4,
   specularIntensity: 1, envMapIntensity: 1.5, clearcoat: 1, clearcoatRoughness: .07,
   side: THREE.DoubleSide, depthWrite: false
@@ -563,7 +563,7 @@ const post = new THREE.ShaderMaterial({
   float h(vec2 p){ vec3 p3=fract(vec3(p.xyx)*.1031); p3+=dot(p3,p3.yzx+33.33); return fract((p3.x+p3.y)*p3.z); }
   void main(){
     vec2 c=vUv-.5; float r2=dot(c,c);
-    vec2 o=c*(.0015+r2*.008);                                   // 鏡頭邊緣色差
+    vec2 o=c*r2*.006;                                           // 鏡頭邊緣色差 only toward the edges: in the middle it split snowflakes into RGB dots
     vec3 col=vec3(texture2D(tD,vUv+o).r, texture2D(tD,vUv).g, texture2D(tD,vUv-o).b);
     col+=texture2D(tB,vUv).rgb*.55*vec3(1.,.86,.72);              // 柔和光暈（模糊後的高光）
     col=aces(col*.92);
