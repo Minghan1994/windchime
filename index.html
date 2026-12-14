@@ -108,7 +108,7 @@ const skyMat = new THREE.ShaderMaterial({
     float side=qx>0.? 1. : 2.;
     // left and right clumps sit at their own heights and reach differently, so no level bands
     float n=12.+6.*hash(vec2(sd,1.)), tu=u*n+hash(vec2(sd,2.+side)), lv=floor(tu), tf=fract(tu);
-    float W=(.12+.06*hash(vec2(sd,3.)))*clamp(u,0.,1.);                  // a cone
+    float W=(.12+.06*hash(vec2(sd,3.)))*clamp(u,0.,1.)*(1.+.6*H);        // a cone; near (big) trees a little fuller
     float reach=.5+.5*hash(vec2(sd+lv*7.1, side));
     float droop=pow(tf,.5);                                       // a clump droops: widest at its bottom
     float hw=W*mix(.45, 1., reach*droop)*(.85+.3*noise(vec2(qy*45., lv+sd)));
@@ -152,10 +152,11 @@ const skyMat = new THREE.ShaderMaterial({
     float a=max(at, ac);
     return vec4(at>=ac? bark : twc, a);
   }
-  void treeRow(inout vec3 col, vec2 p, float cs, float yb, vec2 hr, float pb, float haze, float blur, float sd, vec3 sky){
+  void treeRow(inout vec3 col, vec2 p, float cs, float yb, vec2 hr, float pb, float haze, float blur, float sd, vec3 sky, float dens){
     float ci0=floor(p.x/cs);
     for(int k=-3;k<=3;k++){
       float ci=ci0+float(k);
+      if(hash(vec2(ci,sd+4.))>dens) continue;                     // gaps: see through to the rows behind
       float cx=(ci+.5+(hash(vec2(ci,sd))-.5)*.8)*cs;
       float H=mix(hr.x, hr.y, hash(vec2(ci,sd+1.)));
       float y0=yb+(hash(vec2(ci,sd+2.))-.5)*cs*.7;
@@ -182,16 +183,20 @@ const skyMat = new THREE.ShaderMaterial({
     float fm=smoothstep(fb+.002, fb-.002, p.y);
     vec3 fc=mix(vec3(.045,.055,.055), vec3(.7,.72,.76), smoothstep(.6,.8,noise(vec2(p.x*160., p.y*130.)))*.35);
     col=mix(col, mix(fc, sky, .14), fm);
-    // rows of trees, far to near (the first: a dense stand of tiny spruces that gives the far forest its texture)
-    treeRow(col, p, .012, .0, vec2(.025,.045), .07, .15, .0, 5., sky);
-    // the forest keeps going down the slope: more rows of small spruces, each a little bigger
-    treeRow(col, p, .016, -.04, vec2(.04,.07), .07, .13, .0, 7., sky);
-    treeRow(col, p, .022, -.1, vec2(.06,.1), .07, .11, .0, 8., sky);
-    treeRow(col, p, .03, -.17, vec2(.08,.13), .08, .09, .0, 9., sky);
-    treeRow(col, p, .028, -.005, vec2(.05,.09), .35, .14, .0, 11., sky);
-    treeRow(col, p, .05, -.06, vec2(.1,.17), .4, .07, .0, 23., sky);
-    treeRow(col, p, .09, -.24, vec2(.26,.4), .25, .03, .003, 37., sky);
-    treeRow(col, p, .15, -.46, vec2(.48,.64), .2, 0., .007, 53., sky);   // nearest: out of focus
+    // the far forest: rows of small spruces down the far slope, hazier the farther they are
+    treeRow(col, p, .012, .0, vec2(.025,.045), .07, .34, .0, 5., sky, 1.);
+    treeRow(col, p, .016, -.035, vec2(.035,.06), .07, .28, .0, 7., sky, 1.);
+    treeRow(col, p, .022, -.07, vec2(.05,.08), .07, .22, .0, 8., sky, 1.);
+    treeRow(col, p, .028, -.1, vec2(.06,.1), .08, .17, .0, 9., sky, .9);
+    // a snowy clearing between the far forest and the trees near the window
+    float gy=-.125+.012*(noise(vec2(p.x*4.,3.))-.5);
+    float gm=smoothstep(gy+.003, gy-.003, p.y);
+    vec3 gc=vec3(.86,.88,.93)*(.9+.1*noise(vec2(p.x*9., p.y*40.)))*(1.-.18*smoothstep(gy-.04, gy, p.y));   // shade at the forest's edge
+    col=mix(col, gc, gm);
+    // trees standing in the clearing, spaced out, then the nearest ones (out of focus)
+    treeRow(col, p, .045, -.17, vec2(.12,.2), .25, .08, .0, 23., sky, .85);
+    treeRow(col, p, .1, -.27, vec2(.26,.4), .2, .03, .002, 37., sky, .6);
+    treeRow(col, p, .16, -.46, vec2(.48,.64), .15, 0., .0035, 53., sky, .55);
     return col;
   }
   void main(){
