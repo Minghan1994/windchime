@@ -162,14 +162,14 @@ const skyMat = new THREE.ShaderMaterial({
     vec3 mc=mix(vec3(.88,.9,.94), vec3(.4,.43,.48), clamp(gully*.7*smoothstep(mh,mh-.05,p.y)+smoothstep(mh-.03,mh-.11,p.y)*.6,0.,1.));
     col=mix(col, mix(mc, sky, .5), mm);
     // the far forest: a dark band with a fine spiky top, speckled with snow
-    float sp=fract(p.x*170.), sh=hash(vec2(floor(p.x*170.),5.));
-    float fb=.004+.014*noise(vec2(p.x*7.,5.))+.012*sh*(1.-abs(2.*sp-1.));
-    float fm=smoothstep(fb+.012, fb-.012, p.y);
+    // (a soft ripple, not sharp spikes: steep spike sides stayed crisp however much the top was blurred)
+    float fb=.004+.014*noise(vec2(p.x*7.,5.))+.008*noise(vec2(p.x*120.,5.));
+    float fm=smoothstep(fb+.016, fb-.016, p.y);
     vec3 fc=mix(vec3(.045,.055,.055), vec3(.7,.72,.76), smoothstep(.4,.9,noise(vec2(p.x*60., p.y*50.)))*.3);
     col=mix(col, mix(fc, sky, .14), fm);
     // the far forest: rows of small spruces down the far slope, hazier the farther they are
-    treeRow(col, p, .012, .0, vec2(.025,.045), .34, .01, 5., sky, 1.);
-    treeRow(col, p, .016, -.035, vec2(.035,.06), .28, .009, 7., sky, 1.);
+    treeRow(col, p, .012, .0, vec2(.025,.045), .34, .016, 5., sky, 1.);
+    treeRow(col, p, .016, -.035, vec2(.035,.06), .28, .013, 7., sky, 1.);
     treeRow(col, p, .022, -.07, vec2(.05,.08), .22, .008, 8., sky, 1.);
     treeRow(col, p, .028, -.1, vec2(.06,.1), .17, .007, 9., sky, .9);
     // a snowy clearing between the far forest and the trees near the window
