@@ -318,8 +318,8 @@ const skyMat = new THREE.ShaderMaterial({
           for(int l=0;l<3;l++){
             float fl=float(l), a=hash(vec2(ci+fl,sd+41.));
             float s=(l==0? -1. : 1.)*flip, steep=l==2? 1. : 0.;
-            vec2 tip=vec2(tx+s*r*mix(.42+.2*a, .2, steep), hh*mix(.3+.12*a, .5, steep));   // kept low and inside: the crown's edge stays all blossom
-            vec2 ctl=vec2(tx+s*r*mix(.15, .05, steep), tip.y+hh*mix(.14, .05, steep));   // up first, then out: an arch
+            vec2 tip=vec2(tx+s*r*mix(.28+.12*a, .08, steep), hh*mix(.44+.1*a, .52, steep));   // forking upward, kept inside: the crown's edge stays all blossom
+            vec2 ctl=vec2(mix(tx,tip.x,.75), mix(b0.y,tip.y,.35));   // leans out from the fork, then turns up: a vase shape
             vec2 q0=b0;
             for(int m=1;m<=7;m++){
               float u=float(m)/7.;
@@ -329,8 +329,8 @@ const skyMat = new THREE.ShaderMaterial({
             }
             // one slender twig from the outer part of the limb, angled up and out
             vec2 tb=mix(mix(b0,ctl,.6), mix(ctl,tip,.6), .6);
-            vec2 tt=tb+vec2(s*r*.12, hh*.1);
-            vec2 tc=tb+vec2(s*r*.03, hh*.08);
+            vec2 tt=tb+vec2(s*r*.07, hh*.13);
+            vec2 tc=tb+vec2(s*r*.05, hh*.05);
             q0=tb;
             for(int m=1;m<=4;m++){
               float u=float(m)/4.;
@@ -341,8 +341,8 @@ const skyMat = new THREE.ShaderMaterial({
           }
         }
         float br=smoothstep(1.2,.6,bd);
-        br*=smoothstep(h-.04,h-.2,el)*mix(.3,1.,smoothstep(.62,.4,tex));   // inside the crown, veiled where the blossom is dense
-        t=mix(t, vec3(.14,.08,.09)*(.8+.4*tex), br*mix(.5,.75,fi-2.));
+        br*=smoothstep(h-.03,h-.14,el)*mix(.55,1.,smoothstep(.62,.4,tex));   // inside the crown, veiled where the blossom is dense
+        t=mix(t, vec3(.14,.08,.09)*(.8+.4*tex), br*mix(.7,.9,fi-2.));
       }   // sakura: shade under each row's crowns, so the rows read as layers
       if(kind<.5 || (kind>1.5 && kind<2.5)){
         // broad-leaved crowns: light catches small clusters of leaves, not big soft (cloud-like) patches
